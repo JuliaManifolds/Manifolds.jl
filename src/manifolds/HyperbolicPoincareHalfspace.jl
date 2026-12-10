@@ -43,8 +43,8 @@ Denote by $\tilde p = (p_1,\ldots,p_{n-1})$. Then the isometry is defined by
 """
 function convert(::Type{PoincareHalfSpacePoint}, p::PoincareBallPoint)
     return PoincareHalfSpacePoint(
-        1 / (norm(p.value[1:(end - 1)])^2 + (last(p.value) - 1)^2) .*
-            vcat(2 .* p.value[1:(end - 1)], 1 - norm(p.value)^2),
+        1 / (sum(abs2, p.value[1:(end - 1)]) + (last(p.value) - 1)^2) .*
+            vcat(2 .* p.value[1:(end - 1)], 1 - sum(abs2, p.value)),
     )
 end
 
@@ -100,12 +100,12 @@ function convert(
         p::PoincareBallPoint,
         X::PoincareBallTangentVector,
     )
-    den = norm(p.value[1:(end - 1)])^2 + (last(p.value) - 1)^2
+    den = sum(abs2, p.value[1:(end - 1)]) + (last(p.value) - 1)^2
     scp = dot(p.value, X.value)
     c1 =
         (2 / den .* X.value[1:(end - 1)]) .-
         (4 * (scp - last(X.value)) / (den^2)) .* p.value[1:(end - 1)]
-    c2 = -2 * scp / den - 2 * (1 - norm(p.value)^2) * (scp - last(X.value)) / (den^2)
+    c2 = -2 * scp / den - 2 * (1 - sum(abs2, p.value)) * (scp - last(X.value)) / (den^2)
     return PoincareHalfSpaceTangentVector(vcat(c1, c2))
 end
 
@@ -206,7 +206,7 @@ d_{\mathcal H^n}(p,q) = \operatorname{acosh}\Bigl( 1 + \frac{\lVert p - q \rVert
 ````
 """
 function distance(::Hyperbolic, p::PoincareHalfSpacePoint, q::PoincareHalfSpacePoint)
-    return acosh(1 + norm(p.value .- q.value)^2 / (2 * p.value[end] * q.value[end]))
+    return acosh(1 + sum(abs2, p.value .- q.value) / (2 * p.value[end] * q.value[end]))
 end
 
 embed(::Hyperbolic, p::PoincareHalfSpacePoint) = p.value
@@ -282,3 +282,208 @@ function project!(
     Y.value .= X.value
     return Y
 end
+
+@doc raw"""
+    PoincareHalfSpaceAtlas()
+
+The atlas of the [`Hyperbolic`](@ref) space ``\mathcal H^n`` with a single, global chart
+given by the coordinates of the [Poincaré half space model](@ref poincare_halfspace), see
+[`PoincareHalfSpacePoint`](@ref). For `n = 2` these are the coordinates of the Poincaré
+upper half-plane. The chart index is `nothing`.
+
+The parameters are ``a = (\tilde a, a_n) ∈ ℝ^{n-1} × (0, ∞)``. For a point
+``p = (\tilde p, p_n, p_{n+1})`` in the [hyperboloid model](@ref hyperboloid_model), with
+``\tilde p ∈ ℝ^{n-1}``, the chart and its inverse read
+
+````math
+φ(p) = \frac{1}{p_{n+1} - p_n}\begin{pmatrix}\tilde p\\ 1\end{pmatrix},
+\qquad
+φ^{-1}(a) = \frac{1}{2a_n}\begin{pmatrix}2\tilde a\\ \lVert a \rVert^2 - 1\\ \lVert a \rVert^2 + 1\end{pmatrix},
+````
+
+the same maps as `convert(PoincareHalfSpacePoint, p)` and
+`convert(AbstractVector, PoincareHalfSpacePoint(a))`, written without square roots, so that
+they can be differentiated everywhere. The metric is conformally flat,
+``g_a = a_n^{-2} I``.
+"""
+struct PoincareHalfSpaceAtlas <: AbstractAtlas{ℝ} end
+
+@doc raw"""
+    affine_connection!(M::Hyperbolic, Zc, A::PoincareHalfSpaceAtlas, i, a, Xc, Yc)
+
+Store in `Zc` the Levi-Civita connection ``Γ^k_{ij}X_c^iY_c^j`` in the
+[`PoincareHalfSpaceAtlas`](@ref) at parameters `a`. For the metric ``g_a = a_n^{-2} I`` it reads
+
+````math
+∇_{X_c}Y_c = \frac{1}{a_n}\bigl(⟨X_c, Y_c⟩e_n - (X_c)_n Y_c - (Y_c)_n X_c\bigr).
+````
+"""
+function affine_connection!(M::Hyperbolic, Zc, ::PoincareHalfSpaceAtlas, i, a, Xc, Yc)
+    n = manifold_dimension(M)
+    an = a[n]
+    xn = Xc[n]
+    yn = Yc[n]
+    xy = dot(Xc, Yc)
+    Zc .= (-xn .* Yc .- yn .* Xc) ./ an
+    Zc[n] += xy / an
+    return Zc
+end
+
+"""
+    det_local_metric(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i, a)
+
+Return the determinant ``a_n^{-2n}`` of the local metric in the [`PoincareHalfSpaceAtlas`](@ref).
+"""
+det_local_metric(::Hyperbolic, ::PoincareHalfSpaceAtlas, i, a) = inv(a[end]^(2 * length(a)))
+
+"""
+    get_chart_index(M::Hyperbolic, A::PoincareHalfSpaceAtlas, p)
+    get_chart_index(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i, a)
+
+Return `nothing`, the index of the single chart of the [`PoincareHalfSpaceAtlas`](@ref).
+"""
+get_chart_index(::Hyperbolic, ::PoincareHalfSpaceAtlas, p) = nothing
+get_chart_index(::Hyperbolic, ::PoincareHalfSpaceAtlas, i, a) = nothing
+
+"""
+    get_coordinates_induced_basis!(
+        M::Hyperbolic, c, p, X, B::InducedBasis{ℝ, TangentSpaceType, <:PoincareHalfSpaceAtlas},
+    )
+
+Store in `c` the coordinates of the tangent vector `X` at `p` (hyperboloid model) in the basis
+induced by the [`PoincareHalfSpaceAtlas`](@ref), i.e. the differential of its chart applied to `X`.
+"""
+function get_coordinates_induced_basis!(
+        M::Hyperbolic, c, p, X, ::InducedBasis{ℝ, TangentSpaceType, <:PoincareHalfSpaceAtlas},
+    )
+    n = manifold_dimension(M)
+    d = p[n + 1] - p[n]
+    δ = X[n + 1] - X[n]
+    for k in 1:(n - 1)
+        c[k] = X[k] / d - p[k] * δ / d^2
+    end
+    c[n] = -δ / d^2
+    return c
+end
+
+@doc raw"""
+    get_parameters!(M::Hyperbolic, a, A::PoincareHalfSpaceAtlas, i, p)
+
+Store in `a` the coordinates of `p` in the [`PoincareHalfSpaceAtlas`](@ref), which are the
+coordinates of `p` in the Poincaré half space model. `p` is a point in the hyperboloid model,
+or a [`HyperboloidPoint`](@ref), [`PoincareBallPoint`](@ref) or [`PoincareHalfSpacePoint`](@ref).
+"""
+function get_parameters!(::Hyperbolic, a, ::PoincareHalfSpaceAtlas, i, p)
+    n = length(a)
+    d = p[n + 1] - p[n]
+    for k in 1:(n - 1)
+        a[k] = p[k] / d
+    end
+    a[n] = 1 / d
+    return a
+end
+function get_parameters!(M::Hyperbolic, a, A::PoincareHalfSpaceAtlas, i, p::HyperboloidPoint)
+    return get_parameters!(M, a, A, i, p.value)
+end
+function get_parameters!(::Hyperbolic, a, ::PoincareHalfSpaceAtlas, i, p::PoincareBallPoint)
+    return copyto!(a, convert(PoincareHalfSpacePoint, p).value)
+end
+function get_parameters!(::Hyperbolic, a, ::PoincareHalfSpaceAtlas, i, p::PoincareHalfSpacePoint)
+    return copyto!(a, p.value)
+end
+function get_parameters(
+        M::Hyperbolic, A::PoincareHalfSpaceAtlas, i,
+        p::Union{HyperboloidPoint, PoincareBallPoint, PoincareHalfSpacePoint},
+    )
+    return get_parameters!(M, similar(p.value, manifold_dimension(M)), A, i, p)
+end
+
+@doc raw"""
+    get_point!(M::Hyperbolic, p, A::PoincareHalfSpaceAtlas, i, a)
+
+Store in `p` the point with coordinates `a` in the [`PoincareHalfSpaceAtlas`](@ref): a point in
+the hyperboloid model, unless `p` is a [`HyperboloidPoint`](@ref), [`PoincareBallPoint`](@ref)
+or [`PoincareHalfSpacePoint`](@ref).
+"""
+function get_point!(::Hyperbolic, p, ::PoincareHalfSpaceAtlas, i, a)
+    n = length(a)
+    y = a[n]
+    s = sum(abs2, a)
+    for k in 1:(n - 1)
+        p[k] = a[k] / y
+    end
+    p[n] = (s - 1) / (2y)
+    p[n + 1] = (s + 1) / (2y)
+    return p
+end
+function get_point!(M::Hyperbolic, p::HyperboloidPoint, A::PoincareHalfSpaceAtlas, i, a)
+    get_point!(M, p.value, A, i, a)
+    return p
+end
+function get_point!(::Hyperbolic, p::PoincareBallPoint, ::PoincareHalfSpaceAtlas, i, a)
+    p.value .= convert(PoincareBallPoint, PoincareHalfSpacePoint(a)).value
+    return p
+end
+function get_point!(::Hyperbolic, p::PoincareHalfSpacePoint, ::PoincareHalfSpaceAtlas, i, a)
+    copyto!(p.value, a)
+    return p
+end
+
+@doc raw"""
+    get_vector_induced_basis!(
+        M::Hyperbolic, X, p, c, B::InducedBasis{ℝ, TangentSpaceType, <:PoincareHalfSpaceAtlas},
+    )
+
+Store in `X` the tangent vector at `p` (hyperboloid model) with coordinates `c` in the basis
+induced by the [`PoincareHalfSpaceAtlas`](@ref), i.e. the differential of ``φ^{-1}`` applied to `c`.
+"""
+function get_vector_induced_basis!(
+        M::Hyperbolic, X, p, c, ::InducedBasis{ℝ, TangentSpaceType, <:PoincareHalfSpaceAtlas},
+    )
+    n = manifold_dimension(M)
+    # parameters a = (x, y) of p, ‖a‖² and ⟨x, c̃⟩
+    y = 1 / (p[n + 1] - p[n])
+    s = y^2
+    xc = zero(s * c[1])
+    for k in 1:(n - 1)
+        xk = p[k] * y
+        s += xk^2
+        xc += xk * c[k]
+        X[k] = c[k] / y - xk * c[n] / y^2
+    end
+    X[n] = xc / y + c[n] * (1 - (s - 1) / (2 * y^2))
+    X[n + 1] = xc / y + c[n] * (1 - (s + 1) / (2 * y^2))
+    return X
+end
+
+"""
+    inner(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i, a, Xc, Yc)
+
+Compute the inner product ``⟨X_c, Y_c⟩/a_n^2`` of the coordinate vectors `Xc` and `Yc` at
+parameters `a` in the [`PoincareHalfSpaceAtlas`](@ref).
+"""
+inner(::Hyperbolic, ::PoincareHalfSpaceAtlas, i, a, Xc, Yc) = dot(Xc, Yc) / a[end]^2
+
+"""
+    inverse_chart_injectivity_radius(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i)
+
+Return the injectivity radius of the inverse of the global chart of the
+[`PoincareHalfSpaceAtlas`](@ref), which is infinite.
+"""
+inverse_chart_injectivity_radius(::Hyperbolic, ::PoincareHalfSpaceAtlas, i) = Inf
+
+"""
+    inverse_local_metric(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i, a)
+
+Return the inverse ``a_n^2 I`` of the local metric in the [`PoincareHalfSpaceAtlas`](@ref).
+"""
+function inverse_local_metric(::Hyperbolic, ::PoincareHalfSpaceAtlas, i, a)
+    return Diagonal(fill(a[end]^2, length(a)))
+end
+
+"""
+    local_metric(M::Hyperbolic, A::PoincareHalfSpaceAtlas, i, a)
+
+Return the local metric ``a_n^{-2} I`` in the [`PoincareHalfSpaceAtlas`](@ref).
+"""
+local_metric(::Hyperbolic, ::PoincareHalfSpaceAtlas, i, a) = Diagonal(fill(inv(a[end]^2), length(a)))
