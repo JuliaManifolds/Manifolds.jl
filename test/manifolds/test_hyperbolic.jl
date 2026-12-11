@@ -1,4 +1,7 @@
 using LinearAlgebra, ManifoldDiff, Manifolds, ManifoldsBase, Random, StaticArrays, StatsBase, Test
+using ForwardDiff
+using ADTypes: AutoFiniteDifferences
+using FiniteDifferences: FiniteDifferences, central_fdm
 
 @testset "tangent vectors of the hyperbolic space far from the apex" begin
     @test_throws DomainError Hyperbolic(-1)
@@ -27,6 +30,20 @@ end
     @test distance(M, p, q) isa Float32
     @test distance(M, HyperboloidPoint(p), HyperboloidPoint(q)) isa Float32
     @test distance(M, p, q) ≈ distance(M, Float64.(p), Float64.(q))
+end
+
+@testset "exp differentiability " begin
+    M = Hyperbolic(2)
+    # exp is differentiable at X = 0, and its series branch agrees with the closed form
+    p = [0.3, 0.4, sqrt(1.25)]
+    V = [0.2, -0.1, (0.3 * 0.2 - 0.4 * 0.1) / sqrt(1.25)]
+    @test ForwardDiff.derivative(s -> exp(M, p, s .* V), 0.0) ≈ V
+    @test ForwardDiff.derivative(s -> exp(M, [0.0, 0.0, 1.0], s .* [1.0, 0.5, 0.0]), 0.0) ≈ [1.0, 0.5, 0.0]
+    for s in (1.0e-5, 1.0e-4 * (1 + 1.0e-6), 0.3)
+        v = s * norm(M, p, V)
+        @test exp(M, p, s .* V) ≈ cosh(v) .* p .+ (sinh(v) / v) .* (s .* V) rtol = 1.0e-15
+    end
+    @test exp(M, p, zero(V)) == p
 end
 
 @testset "The hyperbolic space" begin
@@ -290,6 +307,25 @@ end
             end
         end
     end
+    @testset "derivatives of the hyperbolic models at the origin" begin
+        M = Hyperbolic(2)
+        # the conversions computed squared norms by `norm(x)^2`, whose derivative is NaN at x = 0;
+        # the formulas are rational, so finite differences in the ambient space are a valid reference
+        a = [0.0, 1.5]
+        p = convert(AbstractVector, PoincareHalfSpacePoint(a))
+        conversions = [
+            (b -> convert(AbstractVector, PoincareHalfSpacePoint(b)), a),
+            (q -> convert(PoincareHalfSpacePoint, q).value, p),
+            (b -> convert(PoincareBallPoint, PoincareHalfSpacePoint(b)).value, a),
+            (b -> convert(AbstractVector, PoincareBallPoint(b)), [0.0, 0.0]),
+            (q -> Manifolds._hyperbolize(M, q), [0.0, 0.0]),
+        ]
+        for (f, x) in conversions
+            @test ForwardDiff.jacobian(f, x) ≈ FiniteDifferences.jacobian(central_fdm(5, 1), f, x)[1]
+        end
+        y = a[2]
+        @test ForwardDiff.jacobian(first(conversions[1]), a) ≈ [1 / y 0; 0 (y^2 + 1) / (2y^2); 0 (y^2 - 1) / (2y^2)]
+    end
 
     @testset "Embedding test" begin
         p = [0.0, 0.0, 1.0]
@@ -441,7 +477,7 @@ end
         X = convert(PoincareBallTangentVector, [1.0, 1.0, sqrt(3)], [1.0, 2.0, sqrt(3)])
         Y = change_representer(M, EuclideanMetric(), p, X)
         @test inner(M, p, X, Y) == inner(Euclidean(3), p, X.value, X.value)
-        α = 2 / (1 - norm(p.value)^2)
+        α = 2 / (1 - sum(abs2, p.value))
         @test Y.value == X.value ./ α^2
         Z = change_metric(M, EuclideanMetric(), p, X)
         @test Z.value == X.value ./ α
@@ -526,5 +562,59 @@ end
         project!(M, qH, pH)
         @test is_point(M, qH; error = :error)
         @test qH.value == [0.0, 0.0, 1.0]
+    end
+end
+
+@testset "Poincaré half space atlas" begin
+    A = PoincareHalfSpaceAtlas()
+    for n in (2, 3)
+        M = Hyperbolic(n)
+        a = [[0.3, -0.5][1:(n - 1)]; 0.7]
+        b = [[-1.2, 0.4][1:(n - 1)]; 2.5]
+        c = collect(range(0.6, -0.3; length = n))
+        d = collect(range(-0.2, 0.9; length = n))
+        p, q = get_point(M, A, nothing, a), get_point(M, A, nothing, b)
+        B = induced_basis(M, A, nothing)
+        Manifolds.Test.test_manifold(
+            M,
+            Dict(
+                :Functions => [
+                    affine_connection, check_chart_switch, det_local_metric, get_chart_index,
+                    get_coordinates, get_parameters, get_point, get_vector, induced_basis,
+                    Manifolds.inverse_chart_injectivity_radius, inverse_local_metric,
+                    levi_civita_affine_connection, local_metric,
+                ],
+                :Atlases => [A],
+                :Points => [p, q],
+                :Vectors => [get_vector(M, p, c, B), get_vector(M, q, d, B)],
+                :TestChartIndexParameters => true,
+                :InducedBasisBackend => AutoFiniteDifferences(central_fdm(5, 1)),
+                :Name => "PoincareHalfSpaceAtlas of Hyperbolic($n)",
+            ),
+            Dict(
+                :atol => 1.0e-10,
+                (check_chart_switch, A) => false,
+                (get_chart_index, A) => nothing,
+                (get_parameters, A) => a,
+                (local_metric, A) => Diagonal(fill(1 / a[end]^2, n)),
+                (Manifolds.inverse_chart_injectivity_radius, A) => Inf,
+            ),
+        )
+        # the chart is the Poincaré half space model
+        @test p ≈ convert(AbstractVector, PoincareHalfSpacePoint(a))
+        @test inner(M, A, nothing, a, c, d) ≈ inner(
+            M, PoincareHalfSpacePoint(a),
+            PoincareHalfSpaceTangentVector(c), PoincareHalfSpaceTangentVector(d),
+        )
+        for P in (HyperboloidPoint, PoincareBallPoint, PoincareHalfSpacePoint)
+            @test get_parameters(M, A, nothing, convert(P, p)) ≈ a
+            r = convert(P, q)
+            get_point!(M, r, A, nothing, a)
+            @test isapprox(M, r, convert(P, p))
+        end
+        # the chart is differentiable on the axis x̃ = 0 as well
+        a0 = [zeros(n - 1); 1.5]
+        φ⁻¹(e) = get_point(M, A, nothing, e)
+        @test ForwardDiff.jacobian(φ⁻¹, a0) ≈ FiniteDifferences.jacobian(central_fdm(5, 1), φ⁻¹, a0)[1]
     end
 end

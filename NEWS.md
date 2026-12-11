@@ -5,6 +5,18 @@ All notable changes to `Manifolds.jl` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.39] unreleased
+
+### Added
+
+* `PoincareHalfSpaceAtlas`, a global chart of `Hyperbolic(n)` given by the coordinates of the Poincaré half space model (the upper half-plane for `n = 2`), with closed forms of `get_point`, `get_parameters`, `inner`, `local_metric`, `affine_connection` and the induced basis.
+
+### Fixed
+
+* The conversions between the hyperboloid, Poincaré ball and Poincaré half space models, the metric of the Poincaré ball model and the distances in both Poincaré models compute squared norms as `sum(abs2, x)` instead of `norm(x)^2`, for compatibility with ForwardDiff at zero.
+* `exp` on `Hyperbolic` is now differentiable at the zero vector.
+* The docstring of `StereographicAtlas` no longer has the singular points swapped.
+
 ## [0.11.38] 2026-11-09
 
 ### Added

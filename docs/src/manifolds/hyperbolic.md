@@ -127,6 +127,10 @@ plot!(scene, M, [pts[1], pts2[1]], geodesic_interpolation=100)
 
 ## [Poincaré half space model](@id poincare_halfspace)
 
+The coordinates of this model are also a global chart of the hyperbolic space, the
+[`PoincareHalfSpaceAtlas`](@ref), in which the metric is ``g_a = a_n^{-2} I`` and which works
+with points in any of the three models.
+
 ```@autodocs
 Modules = [Manifolds]
 Pages = ["manifolds/HyperbolicPoincareHalfspace.jl"]
