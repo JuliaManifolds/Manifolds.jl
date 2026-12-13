@@ -42,7 +42,7 @@ function inverse_mobius!(p::ArrayPartition, u)
 end
 
 function jacobian_mobius!(J, p::ArrayPartition)
-    ForwardDiff.jacobian!(J, v -> mobius!(Vector{eltype(x)}(undef, manifold_dimension(M_embed)), v), p)
+    ForwardDiff.jacobian!(J, v -> mobius!(Vector{eltype(p)}(undef, manifold_dimension(M_embed)), v), p)
     return J
 end
 

@@ -95,7 +95,7 @@ function convert(::Type{HyperboloidPoint}, p::PoincareBallPoint)
     return HyperboloidPoint(convert(AbstractVector, p))
 end
 function convert(::Type{AbstractVector}, p::PoincareBallPoint)
-    return 1 / (1 - norm(p.value)^2) .* vcat(2 .* p.value, 1 + norm(p.value)^2)
+    return 1 / (1 - sum(abs2, p.value)) .* vcat(2 .* p.value, 1 + sum(abs2, p.value))
 end
 
 @doc raw"""
@@ -142,7 +142,7 @@ end
 function convert(
         ::Type{T}, p::PoincareBallPoint, X::PoincareBallTangentVector
     ) where {T <: AbstractVector}
-    t = (1 - norm(p.value)^2)
+    t = (1 - sum(abs2, p.value))
     den = 4 * dot(p.value, X.value) / (t^2)
     c1 = (2 / t) .* X.value + den .* p.value
     return vcat(c1, den)
@@ -261,9 +261,15 @@ function exp_fused!(M::Hyperbolic, q, p, X, t::Number)
     return exp!(M, q, p, t * X)
 end
 function exp!(M::Hyperbolic, q, p, X)
-    vn = sqrt(max(inner(M, p, X, X), 0.0))
-    sn = vn == 0 ? one(vn) : sinh(vn) / vn
-    q .= cosh(vn) .* p .+ sn .* X
+    vn2 = max(inner(M, p, X, X), 0)
+    if vn2 < sqrt(eps(number_eltype(X)))
+        # cosh(v) and sinh(v)/v as series in v² = ‖X‖², exact to rounding here; this avoids
+        # differentiating the square root at X = 0, where its derivative is not finite
+        q .= (1 + vn2 / 2 + vn2^2 / 24) .* p .+ (1 + vn2 / 6 + vn2^2 / 120) .* X
+    else
+        vn = sqrt(vn2)
+        q .= cosh(vn) .* p .+ (sinh(vn) / vn) .* X
+    end
     return q
 end
 
@@ -362,7 +368,7 @@ Lift a point ``q ∈ ℝ^n`` onto the [`Hyperbolic`](@ref)`(n)` manifold in the 
 This is done by computing the last component such that for the resulting `p` the
 [`minkowski_metric`](@ref) is ``⟨p,p⟩_{\mathrm{M}} = - 1``, i.e. ``p_{n+1} = \sqrt{\lVert q \rVert^2 + 1}``.
 """
-_hyperbolize(::Hyperbolic, q) = vcat(q, sqrt(norm(q)^2 + 1))
+_hyperbolize(::Hyperbolic, q) = vcat(q, sqrt(sum(abs2, q) + 1))
 
 @doc raw"""
     _hyperbolize(M, p, Y)

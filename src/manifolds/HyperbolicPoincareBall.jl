@@ -15,7 +15,7 @@ function change_representer!(
         p::PoincareBallPoint,
         X::PoincareBallTangentVector,
     )
-    α = 2 / (1 - norm(p.value)^2)
+    α = 2 / (1 - sum(abs2, p.value))
     Y.value .= X.value ./ α^2
     return Y
 end
@@ -35,7 +35,7 @@ function change_metric!(
         p::PoincareBallPoint,
         X::PoincareBallTangentVector,
     )
-    α = 2 / (1 - norm(p.value)^2)
+    α = 2 / (1 - sum(abs2, p.value))
     Y.value .= X.value ./ α
     return Y
 end
@@ -107,8 +107,8 @@ Denote by ``\tilde p = (p_1,\ldots,p_{d-1})^{\mathrm{T}}``. Then the isometry is
 """
 function convert(::Type{PoincareBallPoint}, p::PoincareHalfSpacePoint)
     return PoincareBallPoint(
-        1 / (norm(p.value[1:(end - 1)])^2 + (last(p.value) + 1)^2) .*
-            vcat(2 .* p.value[1:(end - 1)], norm(p.value)^2 - 1),
+        1 / (sum(abs2, p.value[1:(end - 1)]) + (last(p.value) + 1)^2) .*
+            vcat(2 .* p.value[1:(end - 1)], sum(abs2, p.value) - 1),
     )
 end
 
@@ -211,12 +211,12 @@ function convert(
         p::PoincareHalfSpacePoint,
         X::PoincareHalfSpaceTangentVector,
     )
-    den = norm(p.value[1:(end - 1)])^2 + (last(p.value) + 1)^2
+    den = sum(abs2, p.value[1:(end - 1)]) + (last(p.value) + 1)^2
     scp = dot(p.value, X.value)
     c1 =
         (2 / den .* X.value[1:(end - 1)]) .-
         (4 * (scp + last(X.value)) / (den^2)) .* p.value[1:(end - 1)]
-    c2 = 2 * scp / den - 2 * (norm(p.value)^2 - 1) * (scp + last(X.value)) / (den^2)
+    c2 = 2 * scp / den - 2 * (sum(abs2, p.value) - 1) * (scp + last(X.value)) / (den^2)
     return PoincareBallTangentVector(vcat(c1, c2))
 end
 
@@ -259,7 +259,7 @@ d_{\mathcal H^n}(p,q) =
 function distance(::Hyperbolic, p::PoincareBallPoint, q::PoincareBallPoint)
     return acosh(
         1 +
-            2 * norm(p.value .- q.value)^2 / ((1 - norm(p.value)^2) * (1 - norm(q.value)^2)),
+            2 * sum(abs2, p.value .- q.value) / ((1 - sum(abs2, p.value)) * (1 - sum(abs2, q.value))),
     )
 end
 
@@ -296,7 +296,7 @@ function inner(
         X::PoincareBallTangentVector,
         Y::PoincareBallTangentVector,
     )
-    return 4 / (1 - norm(p.value)^2)^2 * dot(X.value, Y.value)
+    return 4 / (1 - sum(abs2, p.value))^2 * dot(X.value, Y.value)
 end
 
 function norm(M::Hyperbolic, p::PoincareBallPoint, X::PoincareBallTangentVector)

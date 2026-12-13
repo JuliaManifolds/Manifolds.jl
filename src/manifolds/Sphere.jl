@@ -701,9 +701,9 @@ end
 """
     StereographicAtlas()
 
-The stereographic atlas of ``S^n`` with two charts: one with the singular
-point (-1, 0, ..., 0) (called `:south`) and one with the singular
-point (1, 0, ..., 0) (called `:north`).
+The stereographic atlas of ``S^n`` with two charts: one centered at (-1, 0, ..., 0) with the
+singular point (1, 0, ..., 0) (called `:south`) and one centered at (1, 0, ..., 0) with the
+singular point (-1, 0, ..., 0) (called `:north`).
 """
 struct StereographicAtlas <: AbstractAtlas{ℝ} end
 

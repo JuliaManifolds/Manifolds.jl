@@ -751,6 +751,7 @@ export AbstractMetric,
     WarpedMetric
 export AbstractAtlas,
     GrassmannAtlas,
+    PoincareHalfSpaceAtlas,
     PowerAtlas,
     ProductAtlas,
     RetractionAtlas,
