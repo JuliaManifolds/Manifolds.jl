@@ -9,6 +9,6 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'no changelog necessary') }}
     steps:
-      - uses: tarides/changelog-check-action@v4
+      - uses: tarides/changelog-check-action@v5
         with:
           changelog: NEWS.md
