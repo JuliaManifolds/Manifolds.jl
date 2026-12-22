@@ -421,6 +421,7 @@ end
 
 # Atlases (required by most other things)
 include("atlases.jl")
+include("integration.jl")
 
 # Main Meta Manifolds
 include("manifolds/ConnectionManifold.jl")
@@ -612,6 +613,9 @@ function __init__()
                     "\nDid you forget to load Distributions and RecursiveArrayTools? For example: ",
                 )
                 printstyled(io, "`using Distributions, RecursiveArrayTools`", color = :cyan)
+            elseif exc.f === integrate && length(argtypes) == 3 && argtypes[3] <: PartitionOfUnityIntegral
+                print(io, "\nDid you forget to load Integrals? For example: ")
+                printstyled(io, "`using Integrals`", color = :cyan)
             end
         end
     end
@@ -987,6 +991,13 @@ export get_chart_index,
     transition_map!,
     transition_map_diff,
     transition_map_diff!
+
+export AbstractIntegrationMethod,
+    ChartBoxPatch,
+    ChartQuadraturePatch,
+    ManifoldQuadrature,
+    PartitionOfUnityIntegral
+export integrate, partition_of_unity_quadrature
 
 # Last (not least, but _after_ exports) include the test submodule
 include("test-suite.jl")

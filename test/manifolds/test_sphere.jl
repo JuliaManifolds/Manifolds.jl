@@ -324,6 +324,14 @@ using FiniteDifferences: central_fdm
                 @test isapprox(M, p, X2, X2back)
                 @test isapprox(M, p, X3, X3back)
 
+                # the induced basis vectors are the derivatives of `get_point`
+                h = 1.0e-6
+                for e in ([1.0, 0.0], [0.0, 1.0])
+                    dp = (get_point(M, A, i, a + h * e) - get_point(M, A, i, a - h * e)) / 2h
+                    @test isapprox(get_vector(M, p, e, B), dp; atol = 1.0e-8)
+                    @test isapprox(get_coordinates(M, p, dp, B), e; atol = 1.0e-8)
+                end
+
                 @testset "transition_map" begin
                     other_chart = i === :south ? :north : :south
                     a_other = transition_map(M, A, i, other_chart, a)

@@ -792,7 +792,7 @@ function get_coordinates_induced_basis!(
         end
     else
         for i in 1:n
-            cX[i] = X[i + 1] / (-1 + p[1]) - X[1] * p[i + 1] / (-1 + p[1])^2
+            cX[i] = X[i + 1] / (1 - p[1]) + X[1] * p[i + 1] / (1 - p[1])^2
         end
     end
     return cX
@@ -815,6 +815,9 @@ function get_vector_induced_basis!(
     for j in 1:n
         X[1] -= 4 * a[j] * mult * cX[j]
     end
+    if B.i === :south
+        X[1] *= -1
+    end
     for i in 2:(n + 1)
         X[i] = 0
         for j in 1:n
@@ -823,9 +826,6 @@ function get_vector_induced_basis!(
             else
                 X[i] -= 4 * a[i - 1] * a[j] * mult * cX[j]
             end
-        end
-        if B.i === :south
-            X[i] *= -1
         end
     end
     return X
