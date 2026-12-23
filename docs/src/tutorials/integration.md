@@ -87,7 +87,7 @@ sphere_rule = sphere_quadrature(sphere, 64)
 integrate(sphere, _ -> 1, sphere_rule), integrate(sphere, p -> p[1]^2, sphere_rule)
 ```
 
-    (12.566374666380044, 4.188789403114739)
+    (12.566374666380044, 4.188789403114738)
 
 In `StereographicAtlas`, the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ is positive precisely where $\|a\|<\sqrt{3}$ in its own chart, so $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
 
@@ -108,7 +108,7 @@ adaptive_moment = integrate(sphere, p -> p[1]^2, sphere_integral; abstol = 1.0e-
 adaptive_volume, adaptive_moment
 ```
 
-    (12.566370613943795, 4.188790204461273)
+    (12.566370613943802, 4.188790204461271)
 
 The solver receives its tolerances separately for each patch. For integrands with cancellation across patches, choose an absolute tolerance per patch based on the desired absolute accuracy of the sum.
 
@@ -122,7 +122,7 @@ If the gradient of the integrand is available, we can fit a surrogate to functio
 
 The integral of $\tilde f$ is the partition-of-unity formula with $s_i$ in place of $f\circ\varphi_i^{-1}$. Evaluating $\tilde f$ does not evaluate $f$, so we integrate it with a fine chart rule.
 
-GEK needs the partial derivatives of the pullback in chart coordinates. By the chain rule, $\partial_k(f\circ\varphi_i^{-1})(a)=\langle\operatorname{grad} f(p),\partial_k\rangle_p$, where $p=\varphi_i^{-1}(a)$ and $\partial_k$ is the $k$th vector of the basis induced by the chart. If $c$ holds the coefficients of $\operatorname{grad} f(p)$ in that basis, these derivatives are the entries of $g_i(a)c$. Multiplying by $g_i(a)$ turns the gradient back into the differential $\mathrm df(p)$, which is the reverse of the step $\operatorname{grad} f(p)=g_i(a)^{-1}\nabla(f\circ\varphi_i^{-1})(a)$ that defines the Riemannian gradient in a chart. When $f$ is the restriction of a function on the embedding space, [`riemannian_gradient`](@extref%20%60ManifoldDiff.riemannian_gradient-Tuple%7BAbstractManifold,%20Any,%20Any%7D%60) converts its Euclidean gradient to the Riemannian gradient. On the sphere with the induced metric, this is the projection onto the tangent space. For an isometric embedding, the derivatives are also the inner products of the Euclidean gradient with the vectors $\partial_k$ in the embedding.
+GEK needs the partial derivatives of the pullback in chart coordinates. By the chain rule, $\partial_k(f\circ\varphi_i^{-1})(a)=\langle\operatorname{grad} f(p),\partial_k\rangle_p$, where $p=\varphi_i^{-1}(a)$ and $\partial_k$ is the $k$th vector of the basis induced by the chart. If $c$ holds the coefficients of $\operatorname{grad} f(p)$ in that basis, these derivatives are the entries of $g_i(a)c$. Multiplying by $g_i(a)$ turns the gradient back into the differential $\mathrm df(p)$, which is the reverse of the step $\operatorname{grad} f(p)=g_i(a)^{-1}\nabla(f\circ\varphi_i^{-1})(a)$ that defines the Riemannian gradient in a chart. When $f$ is the restriction of a function on the embedding space, [`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`) converts its Euclidean gradient to the Riemannian gradient. On the sphere with the induced metric, this is the projection onto the tangent space. For an isometric embedding, the derivatives are also the inner products of the Euclidean gradient with the vectors $\partial_k$ in the embedding.
 
 Each chart draws Sobol points in its box and keeps those where its bump is positive, since the surrogate contributes to the integral only there. Only these points are evaluated.
 
@@ -178,7 +178,7 @@ surrogate = blend_surrogates(sphere, StereographicAtlas(), sphere_patches, surro
 sum(length, samples), integrate(sphere, surrogate, fine_rule) - 4π / 3
 ```
 
-    (200, -1.1172110054857853e-6)
+    (200, -1.1171992566616495e-6)
 
 Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with an error of about $10^{-6}$. Each surrogate uses the Gaussian correlation $\exp(-\theta\lVert a-a'\rVert^2)$ with one scale $\theta$ for all coordinates, because stereographic charts are conformal. Among the scales on a logarithmic grid, `chart_gek` picks the one with the largest likelihood of the observations. Every candidate requires a factorization of a dense matrix with $N(d+1)$ rows for $N$ points in the chart, so the grid has only 36 points. Without a given `theta`, `GEK` would instead search for one scale per coordinate from several random starting points. That search takes thousands of factorizations, and for the sphere it ends at nearly equal scales.
 
@@ -246,7 +246,7 @@ gek_errors = map((16, 32, 64, 128, 256, 512)) do n
 end
 ```
 
-    ((32, (0.3157965760497661, 0.24712979286612402)), (44, (0.1404853812724749, 0.09800908035683342)), (100, (0.02250084724576573, 0.010052532549579496)), (200, (1.185658281055435e-5, 0.006575352113133093)), (408, (9.062281113303428e-7, 0.0005764125899645478)), (816, (7.747573819161246e-7, 0.0002444183977594605)))
+    ((32, (0.3157965760497603, 0.2471297928661258)), (44, (0.14048538127259613, 0.09800908023381893)), (100, (0.022500847244783295, 0.010052532559731375)), (200, (1.1856596497050731e-5, 0.006575352074134955)), (408, (9.062250417857243e-7, 0.0005775818689421897)), (816, (7.747875082619871e-7, 0.0002444182958747376)))
 
 ``` julia
 figure = Makie.Figure(size = (850, 330))
@@ -268,9 +268,7 @@ figure
 
 ![](integration_files/figure-commonmark/cell-9-output-1.png)
 
-At about 2,700 evaluations, the partition-of-unity rule gives errors of $2.7\times10^{-6}$ for the smooth peak and $2.6\times10^{-5}$ for the cusp. The spherical design reaches floating-point roundoff on the peak and $7.9\times10^{-6}$ on the cusp. The Monte Carlo RMS errors are about $0.037$ and $0.078$, respectively. With 408 evaluations of values and gradients, the GEK surrogate gives errors of $9.1\times10^{-7}$ for the peak and $5.8\times10^{-4}$ for the cusp. The partition-of-unity rule has larger errors up to 2,776 evaluations on the peak and up to 360 evaluations on the cusp. Below 200 evaluations, the fitted surrogates do not yet resolve the integrands, and the GEK errors stay above $10^{-3}$. The regularization of the GEK covariance matrix limits its accuracy: doubling the number of points does not reduce the error for the peak much below $10^{-6}$. Fitting the surrogates takes most of the computing time in this comparison.
-
-The chart error depends on the regularity of the localized pullbacks $f\circ\varphi_i^{-1}\,\chi_i\circ\varphi_i^{-1}\sqrt{\det g_i}$. For a fixed finite cover and a composite Euclidean rule with error $O(h^r)$ on each such pullback, $N\asymp h^{-d}$ gives $O(N^{-r/d})$. Smooth cutoffs preserve the regularity of smooth integrands on chart boundaries. A cusp in the original function persists in any patch whose bump is positive at the cusp. The spherical design’s polynomial exactness applies to ambient polynomials restricted to the sphere. The Gauss–Legendre rule’s polynomial exactness applies to the localized pullbacks, including their bump and metric factors.
+Spherical t-designs work well, although they only work for the sphere, while other methods can be applied to a wide range of manifolds and manifolds with corners. Also note that the regularization of the GEK covariance matrix limits its accuracy: doubling the number of points does not reduce the error for the peak much below $10^{-6}$. Fitting the surrogates takes most of the computing time in this comparison.
 
 ### Chart constructions on other compact manifolds
 
@@ -345,7 +343,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    0.996414147844958
+    0.9966414934068781
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -407,7 +405,7 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    1.0000671575817797
+    1.0001374402652534
     0.0
 
 ## Technical notes
