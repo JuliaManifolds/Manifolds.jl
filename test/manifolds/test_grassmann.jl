@@ -519,6 +519,9 @@ using FiniteDifferences: central_fdm
                 @test Manifolds.inner(M, A, i, a, c, c) ≈ Manifolds.inner(M, p, X, X)
                 @test Manifolds.inner(M, A, i, a, c, d) ≈ Manifolds.inner(M, p, X, Y)
                 @test Manifolds.det_local_metric(M, A, i, a) > 0
+                g = local_metric(M, A, i, a)
+                @test Manifolds.det_local_metric(M, A, i, a) ≈ det(g)
+                @test log_local_metric_density(M, A, i, a) ≈ log(det(g)) / 2
                 @test get_coordinates(M, p, riemann_tensor(M, p, X, Y, Y), B) ≈
                     riemann_tensor(M, A, i, a, c, d, d)
 
@@ -528,6 +531,17 @@ using FiniteDifferences: central_fdm
                 affine_connection!(M, Zc, A, i, a, c, d)
                 @test Zc ≈ Manifolds.levi_civita_affine_connection(M, A, i, a, c, d)
             end
+        end
+
+        @testset "metric density with k ≠ n - k" begin
+            M52 = Grassmann(5, 2)
+            a52 = [0.1, -0.2, 0.3, -0.4, 0.5, 0.2]
+            for i in ([1, 2], [2, 4], [3, 5])
+                g = local_metric(M52, A, i, a52)
+                @test Manifolds.det_local_metric(M52, A, i, a52) ≈ det(g)
+                @test log_local_metric_density(M52, A, i, a52) ≈ log(det(g)) / 2
+            end
+            @test_throws DimensionMismatch log_local_metric_density(M52, A, [1, 2], a)
         end
 
         @test_throws DomainError get_parameters(M, A, [1, 2], [0.0 0.0; 0.0 0.0; 1.0 0.0; 0.0 1.0])
