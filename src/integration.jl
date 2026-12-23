@@ -143,9 +143,10 @@ end
 Construct a [`ManifoldQuadrature`](@ref) on `M` from Euclidean quadrature rules in charts of
 the atlas `A`, given by a tuple or vector of [`ChartQuadraturePatch`](@ref)es.
 
-The bumps ``b_i`` of the patches define a partition of unity
-``χ_i = b_i / \sum_j b_j``, so the sum of all bumps has to be positive on `M`, and the
-integral is
+Each patch ``i`` has a nonnegative function ``b_i \colon \mathcal M \to \mathbb{R}_{\geq 0}``
+that can be used to define a partition of unity ``χ_i(p) = b_i(p) / \sum_j b_j(p)``,
+so the bumps need to be defined in such way that their sum is positive for each `p` in `M`.
+Then the integral can be calculated as
 ```math
 \int_{\mathcal M} f \,\mathrm{d}V
 = \sum_i \int_{\mathbb{R}^d} f(φ_i^{-1}(a))\, χ_i(φ_i^{-1}(a)) \sqrt{\lvert\det g_i(a)\rvert} \,\mathrm{d}a,
@@ -184,11 +185,13 @@ end
 
 Integrate over a manifold by solving one Euclidean integral per box in a chart of the atlas
 `A`, given by a tuple or vector of [`ChartBoxPatch`](@ref)es, using the algorithm `algorithm`
-from Integrals.jl. Requires loading Integrals.jl.
+from [Integrals.jl](https://docs.sciml.ai/Integrals/stable/solvers/IntegralSolvers/).
+Using this type requires loading `Integrals.jl`.
 
-The bumps ``b_i`` of the patches define a partition of unity
-``χ_i = b_i / \sum_j b_j``, so the sum of all bumps has to be positive on `M`, and the
-integral is
+Each patch ``i`` has a nonnegative function ``b_i \colon \mathcal M \to \mathbb{R}_{\geq 0}``
+that can be used to define a partition of unity ``χ_i(p) = b_i(p) / \sum_j b_j(p)``,
+so the bumps need to be defined in such way that their sum is positive for each `p` in `M`.
+Then the integral can be calculated as
 ```math
 \int_{\mathcal M} f \,\mathrm{d}V
 = \sum_i \int_{B_i} f(φ_i^{-1}(a))\, χ_i(φ_i^{-1}(a)) \sqrt{\lvert\det g_i(a)\rvert} \,\mathrm{d}a,
