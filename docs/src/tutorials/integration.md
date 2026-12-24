@@ -131,13 +131,14 @@ GEK needs the partial derivatives of the pullback $h_i=f\circ\varphi_i^{-1}\colo
 = \langle \operatorname{grad}_{\mathcal M} f(p), E_k(p)\rangle_p.
 ```
 
-Write $X=\operatorname{grad}_{\mathcal M} f(p)=\sum_{j=1}^d v_j E_j(p)$. Since $[g_i(a)]_{kj}=\langle E_k(p),E_j(p)\rangle_p$, the Euclidean gradient of the pullback in $\mathbb R^d$ is
+Write $X=\operatorname{grad}_{\mathcal M} f(p)=\sum_{j=1}^d c_j E_j(p)$. Since $[g_i(a)]_{kj}=\langle E_k(p),E_j(p)\rangle_p$, the Euclidean gradient of the pullback in $\mathbb R^d$ is
 
 ``` math
-\nabla h_i(a) = g_i(a)\,v.
+\nabla h_i(a) = g_i(a)\,c,
 ```
 
-This is why `chart_gek` multiplies the coefficients $v$ returned by `get_coordinates` by the matrix returned by `local_metric`.
+where $c = [c_j]_{j=1}^d$.
+This is why `chart_gek` multiplies the coefficients $c$ returned by `get_coordinates` by the matrix returned by `local_metric`.
 
 In the sphere example, $f$ is the restriction of $F:\mathbb R^3\to\mathbb R$, $F(x)=x_1^2$, to $S^2$. The function `euclidean_gradient` returns the ambient Euclidean gradient $\nabla F(p)=(2p_1,0,0)^\mathsf{T}$, which need not be tangent to the sphere. With the induced metric, [`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`) projects this vector onto $T_p S^2$ to obtain
 
@@ -172,11 +173,11 @@ function chart_gek(
     B = induced_basis(M, A, patch.i)
     values, gradients = Float64[], Float64[]
     for a in coordinates
-        c = collect(a)
-        p = get_point(M, A, patch.i, c)
+        a_vec = collect(a)
+        p = get_point(M, A, patch.i, a_vec)
         X = riemannian_gradient(M, p, euclidean_gradient(p))
         push!(values, f(p))
-        append!(gradients, local_metric(M, A, patch.i, c) * get_coordinates(M, p, X, B))
+        append!(gradients, local_metric(M, A, patch.i, a_vec) * get_coordinates(M, p, X, B))
     end
     y = vcat(values, gradients) # values first, then the partial derivatives grouped by point
     fits = (GEK(coordinates, y, patch.lower, patch.upper; theta = fill(θ, length(patch.lower))) for θ in scales)
@@ -209,7 +210,7 @@ Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with
 
 ### Convergence on the sphere
 
-A spherical $t$-design uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following the comparison across smoothness classes in [AnChen:2016](@cite), we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) · [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html)
+A spherical $t$-design uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following the comparison across smoothness classes in [AnChen:2016](@cite), we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. See [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) and [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html).
 
 We plot absolute error against the number of integrand evaluations. Each Monte Carlo point is the root-mean-square error over 64 seeded repetitions with the same per-repetition budget as the corresponding $t$-design. For uniform independent samples and finite integrand variance, the Monte Carlo root-mean-square error is $\operatorname{vol}(\mathcal M)\sqrt{\operatorname{Var}(f)/N}$. The partition-of-unity budget counts only nodes with nonzero weight, since [`partition_of_unity_quadrature`](@ref) drops the others. The GEK budget counts the Sobol points kept in both charts, and each of its evaluations also returns the gradient. The comparison measures convergence per evaluation and excludes rule construction and surrogate fitting.
 
@@ -403,7 +404,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    0.9990862471967187
+    0.998979939708536
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -465,8 +466,8 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    0.999201072671434
-    0.07301705523521572
+    0.9998872098944243
+    0.03636265590118847
 
 ## Technical notes
 

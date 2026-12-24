@@ -204,3 +204,153 @@ end
 function get_vector!(M::ProductManifold, X, p, Xⁱ, B::InducedBasis{ℝ, TangentSpaceType, <:ProductAtlas})
     return get_vector_induced_basis!(M, X, p, Xⁱ, B)
 end
+
+@doc raw"""
+    affine_connection!(M::ProductManifold, Zc, A::ProductAtlas, i, a, Xc, Yc)
+
+Compute the affine connection on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M` in chart `i`
+of the [`ProductAtlas`](@ref) `A`. It decouples and is computed separately on every factor.
+"""
+function affine_connection!(M::ProductManifold, Zc, A::ProductAtlas{ℝ}, i, a, Xc, Yc)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        affine_connection!(Mj, view(Zc, r), Aj, ij, view(a, r), view(Xc, r), view(Yc, r))
+    end
+    return Zc
+end
+
+"""
+    check_chart_switch(M::ProductManifold, A::ProductAtlas, i, a)
+
+Return `true` if the chart should be switched on at least one factor of the
+[`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M`.
+"""
+function check_chart_switch(M::ProductManifold, A::ProductAtlas{ℝ}, i, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    switches = map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        return check_chart_switch(Mj, Aj, ij, view(a, r))
+    end
+    return any(switches)
+end
+
+@doc raw"""
+    det_local_metric(M::ProductManifold, A::ProductAtlas, i, a)
+
+Return the determinant of the local metric on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`)
+`M`, i.e. the product of the determinants of the local metrics of the factors.
+"""
+function det_local_metric(M::ProductManifold, A::ProductAtlas{ℝ}, i, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    dets = map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        return det_local_metric(Mj, Aj, ij, view(a, r))
+    end
+    return prod(dets)
+end
+
+@doc raw"""
+    inner(M::ProductManifold, A::ProductAtlas, i, a, Xc, Yc)
+
+Compute the inner product of vectors with coefficients `Xc` and `Yc` in the basis induced by
+chart `i` of the [`ProductAtlas`](@ref) `A`, i.e. the sum of the inner products on the factors
+of the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M`.
+"""
+function inner(M::ProductManifold, A::ProductAtlas{ℝ}, i, a, Xc, Yc)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    inners = map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        return inner(Mj, Aj, ij, view(a, r), view(Xc, r), view(Yc, r))
+    end
+    return sum(inners)
+end
+
+@doc raw"""
+    inverse_local_metric(M::ProductManifold, A::ProductAtlas, i, a)
+
+Return the inverse of the local metric on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M`.
+It is block diagonal, with the inverse local metrics of the factors as blocks.
+"""
+inverse_local_metric(::ProductManifold, ::ProductAtlas{ℝ}, ::Any, ::Any)
+
+function inverse_local_metric!(M::ProductManifold, ginv::AbstractMatrix, A::ProductAtlas{ℝ}, i, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    fill!(ginv, zero(eltype(ginv)))
+    map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        # not `inverse_local_metric!`, since atlases may specialize only the allocating variant
+        ginv[r, r] .= inverse_local_metric(Mj, Aj, ij, view(a, r))
+    end
+    return ginv
+end
+
+@doc raw"""
+    local_metric(M::ProductManifold, A::ProductAtlas, i, a)
+
+Return the local metric on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M`.
+It is block diagonal, with the local metrics of the factors as blocks.
+"""
+local_metric(::ProductManifold, ::ProductAtlas{ℝ}, ::Any, ::Any)
+
+function local_metric!(M::ProductManifold, g::AbstractMatrix, A::ProductAtlas{ℝ}, i, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    fill!(g, zero(eltype(g)))
+    map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        # not `local_metric!`, since atlases may specialize only the allocating variant
+        g[r, r] .= local_metric(Mj, Aj, ij, view(a, r))
+    end
+    return g
+end
+
+@doc raw"""
+    log_local_metric_density(M::ProductManifold, A::ProductAtlas, i, a)
+
+Return the logarithm of the metric density on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`)
+`M`, i.e. the sum of the logarithms of the metric densities of the factors.
+"""
+function log_local_metric_density(M::ProductManifold, A::ProductAtlas{ℝ}, i, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    log_densities = map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
+        return log_local_metric_density(Mj, Aj, ij, view(a, r))
+    end
+    return sum(log_densities)
+end
+
+@doc raw"""
+    transition_map(M::ProductManifold, A_from::ProductAtlas, i_from, A_to::ProductAtlas, i_to, a)
+
+Compute the transition map between charts of two [`ProductAtlas`](@ref)es on the
+[`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M` separately on every factor.
+"""
+function transition_map(
+        M::ProductManifold, A_from::ProductAtlas{ℝ}, i_from, A_to::ProductAtlas{ℝ}, i_to, a
+    )
+    return transition_map!(M, similar(a), A_from, i_from, A_to, i_to, a)
+end
+
+function transition_map!(
+        M::ProductManifold, y, A_from::ProductAtlas{ℝ}, i_from, A_to::ProductAtlas{ℝ}, i_to, a
+    )
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    map(
+        M.manifolds, A_from.atlases, i_from, A_to.atlases, i_to, ranges
+    ) do Mj, Aj_from, ij_from, Aj_to, ij_to, r
+        transition_map!(Mj, view(y, r), Aj_from, ij_from, Aj_to, ij_to, view(a, r))
+    end
+    return y
+end
+
+@doc raw"""
+    transition_map_diff(M::ProductManifold, A::ProductAtlas, i_from, a, c, i_to)
+
+Compute the differential of the transition map between charts of the [`ProductAtlas`](@ref) `A`
+on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M` separately on every factor.
+"""
+function transition_map_diff(M::ProductManifold, A::ProductAtlas{ℝ}, i_from, a, c, i_to)
+    c_out = similar(c, promote_type(eltype(a), eltype(c)))
+    return transition_map_diff!(M, c_out, A, i_from, a, c, i_to)
+end
+
+function transition_map_diff!(M::ProductManifold, c_out, A::ProductAtlas{ℝ}, i_from, a, c, i_to)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    map(M.manifolds, A.atlases, i_from, i_to, ranges) do Mj, Aj, ij_from, ij_to, r
+        transition_map_diff!(Mj, view(c_out, r), Aj, ij_from, view(a, r), view(c, r), ij_to)
+    end
+    return c_out
+end

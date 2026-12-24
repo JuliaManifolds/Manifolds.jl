@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * `integrate(M, f, method)` for numerical integration of functions on manifolds, with methods `ManifoldQuadrature` (points and weights) and `PartitionOfUnityIntegral` (Integrals.jl solvers in boxes in charts, requires loading Integrals.jl). `partition_of_unity_quadrature` constructs a `ManifoldQuadrature` from Euclidean quadrature rules in charts.
+* `ProductAtlas` and `PowerAtlas` now have componentwise methods of `affine_connection!`, `check_chart_switch`, `det_local_metric`, `inner`, `inverse_local_metric!`, `local_metric!`, `log_local_metric_density`, `transition_map` and `transition_map_diff` (the last two also in place).
 
 ### Fixed
 
