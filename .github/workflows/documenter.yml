@@ -17,28 +17,28 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: "1.13"
-      - name: Julia Cache
-        uses: julia-actions/cache@v3
-      - name: Cache Quarto
-        id: cache-quarto
-        uses: actions/cache@v6
-        env:
-          cache-name: cache-quarto
-        with:
-          path: tutorials/_freeze
-          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('tutorials/*.qmd') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ env.cache-name }}-
-      - name: Cache Documenter
-        id: cache-documenter
-        uses: actions/cache@v6
-        env:
-          cache-name: cache-documenter
-        with:
-          path: docs/src/tutorials
-          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('tutorials/*.qmd') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ env.cache-name }}-
+      # - name: Julia Cache
+      #   uses: julia-actions/cache@v3
+      # - name: Cache Quarto
+      #   id: cache-quarto
+      #   uses: actions/cache@v6
+      #   env:
+      #     cache-name: cache-quarto
+      #   with:
+      #     path: tutorials/_freeze
+      #     key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('tutorials/*.qmd') }}
+      #     restore-keys: |
+      #       ${{ runner.os }}-${{ env.cache-name }}-
+      # - name: Cache Documenter
+      #   id: cache-documenter
+      #   uses: actions/cache@v6
+      #   env:
+      #     cache-name: cache-documenter
+      #   with:
+      #     path: docs/src/tutorials
+      #     key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('tutorials/*.qmd') }}
+      #     restore-keys: |
+      #       ${{ runner.os }}-${{ env.cache-name }}-
       - name: "Documenter rendering (including Quarto)"
         run: "docs/make.jl --quarto"
         env:
