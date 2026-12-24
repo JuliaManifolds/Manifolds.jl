@@ -94,7 +94,7 @@ sphere_rule = sphere_quadrature(sphere, 64)
 integrate(sphere, _ -> 1, sphere_rule), integrate(sphere, p -> p[1]^2, sphere_rule)
 ```
 
-In `StereographicAtlas`, the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own coordinates, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
+In `StereographicAtlas`, a point $p=(p_1, p_2, \dots, p_{d+1})$ with coordinates $a$ in the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own coordinates, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across the region where $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
 
 ### Adaptive integration in the charts
 
@@ -120,12 +120,37 @@ The solver receives its tolerances separately for each patch. For integrands wit
 If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging (GEK) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity:
 
 ```math
-\tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
+f(p) \approx \tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
 ```
 
-The integral of $\tilde f$ is the partition-of-unity formula with $s_i$ in place of $f\circ\varphi_i^{-1}$. Evaluating $\tilde f$ does not evaluate $f$, so we integrate it with a fine chart rule.
+The integral of $\tilde f$ can be calculated using the partition-of-unity formula with $s_i$ in place of $f\circ\varphi_i^{-1}$. Evaluating $\tilde f$ does not evaluate $f$, so we can integrate it with a fine chart rule at a potentially lower cost.
 
-GEK needs the partial derivatives of the pullback in chart coordinates. By the chain rule, $\partial_k(f\circ\varphi_i^{-1})(a)=\langle\operatorname{grad} f(p),\partial_k\rangle_p$, where $p=\varphi_i^{-1}(a)$ and $\partial_k$ is the $k$th vector of the basis induced by the chart. If $c$ holds the coefficients of $\operatorname{grad} f(p)$ in that basis, these derivatives are the entries of $g_i(a)c$. Multiplying by $g_i(a)$ turns the gradient back into the differential $\mathrm df(p)$, which is the reverse of the step $\operatorname{grad} f(p)=g_i(a)^{-1}\nabla(f\circ\varphi_i^{-1})(a)$ that defines the Riemannian gradient in a chart. When $f$ is the restriction of a function on the embedding space, ``[`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`)``{=commonmark} converts its Euclidean gradient to the Riemannian gradient. On the sphere with the induced metric, this is the projection onto the tangent space. For an isometric embedding, the derivatives are also the inner products of the Euclidean gradient with the vectors $\partial_k$ in the embedding.
+GEK needs the partial derivatives of the pullback $h_i=f\circ\varphi_i^{-1}\colon B_i\to\mathbb R$. Let $p=\varphi_i^{-1}(a)$. The differential of the inverse chart maps the $k$th standard basis vector $e_k\in\mathbb R^d$ to the tangent vector $E_k(p)=\mathrm d(\varphi_i^{-1})_a[e_k]\in T_p\mathcal M$. By the chain rule and the definition of the Riemannian gradient,
+
+```math
+\frac{\partial h_i}{\partial a_k}(a)
+= \left.\frac{\mathrm d}{\mathrm dt} f\bigl(\varphi_i^{-1}(a+t e_k)\bigr)\right|_{t=0}
+= \mathrm df_p[E_k(p)]
+= \langle \operatorname{grad}_{\mathcal M} f(p), E_k(p)\rangle_p.
+```
+
+Write $X=\operatorname{grad}_{\mathcal M} f(p)=\sum_{j=1}^d v_j E_j(p)$. Since $[g_i(a)]_{kj}=\langle E_k(p),E_j(p)\rangle_p$, the Euclidean gradient of the pullback in $\mathbb R^d$ is
+
+```math
+\nabla h_i(a) = g_i(a)\,v.
+```
+
+This is why `chart_gek` multiplies the coefficients $v$ returned by `get_coordinates` by the matrix returned by `local_metric`.
+
+In the sphere example, $f$ is the restriction of $F:\mathbb R^3\to\mathbb R$, $F(x)=x_1^2$, to $S^2$. The function `euclidean_gradient` returns the ambient Euclidean gradient $\nabla F(p)=(2p_1,0,0)^\mathsf{T}$, which need not be tangent to the sphere. With the induced metric, ``[`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`)``{=commonmark} projects this vector onto $T_p S^2$ to obtain
+
+```math
+\operatorname{grad}_{S^2} f(p)
+= \nabla F(p) - \langle \nabla F(p),p\rangle_{\mathbb R^3}\,p
+= (2p_1,0,0)^\mathsf{T} - 2p_1^2 p.
+```
+
+The removed component is orthogonal to every $E_k(p)$, so $\langle\nabla F(p),E_k(p)\rangle_{\mathbb R^3}$ gives the same chart derivative.
 
 Each chart draws Sobol points in its box and keeps those where its bump is positive, since the surrogate contributes to the integral only there. Only these points are evaluated.
 

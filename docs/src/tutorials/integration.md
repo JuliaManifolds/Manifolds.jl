@@ -89,7 +89,7 @@ integrate(sphere, _ -> 1, sphere_rule), integrate(sphere, p -> p[1]^2, sphere_ru
 
     (12.566374666380044, 4.188789403114738)
 
-In `StereographicAtlas`, the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ is positive precisely where $\|a\|<\sqrt{3}$ in its own chart, so $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
+In `StereographicAtlas`, a point $p=(p_1, p_2, \dots, p_{d+1})$ with coordinates $a$ in the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own coordinates, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across the region where $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
 
 ### Adaptive integration in the charts
 
@@ -117,12 +117,37 @@ The solver receives its tolerances separately for each patch. For integrands wit
 If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging (GEK) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity:
 
 ``` math
-\tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
+f(p) \approx \tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
 ```
 
-The integral of $\tilde f$ is the partition-of-unity formula with $s_i$ in place of $f\circ\varphi_i^{-1}$. Evaluating $\tilde f$ does not evaluate $f$, so we integrate it with a fine chart rule.
+The integral of $\tilde f$ can be calculated using the partition-of-unity formula with $s_i$ in place of $f\circ\varphi_i^{-1}$. Evaluating $\tilde f$ does not evaluate $f$, so we can integrate it with a fine chart rule at a potentially lower cost.
 
-GEK needs the partial derivatives of the pullback in chart coordinates. By the chain rule, $\partial_k(f\circ\varphi_i^{-1})(a)=\langle\operatorname{grad} f(p),\partial_k\rangle_p$, where $p=\varphi_i^{-1}(a)$ and $\partial_k$ is the $k$th vector of the basis induced by the chart. If $c$ holds the coefficients of $\operatorname{grad} f(p)$ in that basis, these derivatives are the entries of $g_i(a)c$. Multiplying by $g_i(a)$ turns the gradient back into the differential $\mathrm df(p)$, which is the reverse of the step $\operatorname{grad} f(p)=g_i(a)^{-1}\nabla(f\circ\varphi_i^{-1})(a)$ that defines the Riemannian gradient in a chart. When $f$ is the restriction of a function on the embedding space, [`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`) converts its Euclidean gradient to the Riemannian gradient. On the sphere with the induced metric, this is the projection onto the tangent space. For an isometric embedding, the derivatives are also the inner products of the Euclidean gradient with the vectors $\partial_k$ in the embedding.
+GEK needs the partial derivatives of the pullback $h_i=f\circ\varphi_i^{-1}\colon B_i\to\mathbb R$. Let $p=\varphi_i^{-1}(a)$. The differential of the inverse chart maps the $k$th standard basis vector $e_k\in\mathbb R^d$ to the tangent vector $E_k(p)=\mathrm d(\varphi_i^{-1})_a[e_k]\in T_p\mathcal M$. By the chain rule and the definition of the Riemannian gradient,
+
+``` math
+\frac{\partial h_i}{\partial a_k}(a)
+= \left.\frac{\mathrm d}{\mathrm dt} f\bigl(\varphi_i^{-1}(a+t e_k)\bigr)\right|_{t=0}
+= \mathrm df_p[E_k(p)]
+= \langle \operatorname{grad}_{\mathcal M} f(p), E_k(p)\rangle_p.
+```
+
+Write $X=\operatorname{grad}_{\mathcal M} f(p)=\sum_{j=1}^d v_j E_j(p)$. Since $[g_i(a)]_{kj}=\langle E_k(p),E_j(p)\rangle_p$, the Euclidean gradient of the pullback in $\mathbb R^d$ is
+
+``` math
+\nabla h_i(a) = g_i(a)\,v.
+```
+
+This is why `chart_gek` multiplies the coefficients $v$ returned by `get_coordinates` by the matrix returned by `local_metric`.
+
+In the sphere example, $f$ is the restriction of $F:\mathbb R^3\to\mathbb R$, $F(x)=x_1^2$, to $S^2$. The function `euclidean_gradient` returns the ambient Euclidean gradient $\nabla F(p)=(2p_1,0,0)^\mathsf{T}$, which need not be tangent to the sphere. With the induced metric, [`riemannian_gradient`](@extref `ManifoldDiff.riemannian_gradient-Tuple{AbstractManifold, Any, Any}`) projects this vector onto $T_p S^2$ to obtain
+
+``` math
+\operatorname{grad}_{S^2} f(p)
+= \nabla F(p) - \langle \nabla F(p),p\rangle_{\mathbb R^3}\,p
+= (2p_1,0,0)^\mathsf{T} - 2p_1^2 p.
+```
+
+The removed component is orthogonal to every $E_k(p)$, so $\langle\nabla F(p),E_k(p)\rangle_{\mathbb R^3}$ gives the same chart derivative.
 
 Each chart draws Sobol points in its box and keeps those where its bump is positive, since the surrogate contributes to the integral only there. Only these points are evaluated.
 
@@ -184,7 +209,7 @@ Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with
 
 ### Convergence on the sphere
 
-A spherical $t$-design uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following An and Chen’s comparison across smoothness classes, we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. [An and Chen, *Numerical Integration over the Unit Sphere by using spherical t-design*](https://arxiv.org/pdf/1611.02785) · [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) · [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html)
+A spherical $t$-design uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following the comparison across smoothness classes in [AnChen:2016](@cite), we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) · [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html)
 
 We plot absolute error against the number of integrand evaluations. Each Monte Carlo point is the root-mean-square error over 64 seeded repetitions with the same per-repetition budget as the corresponding $t$-design. For uniform independent samples and finite integrand variance, the Monte Carlo root-mean-square error is $\operatorname{vol}(\mathcal M)\sqrt{\operatorname{Var}(f)/N}$. The partition-of-unity budget counts only nodes with nonzero weight, since [`partition_of_unity_quadrature`](@ref) drops the others. The GEK budget counts the Sobol points kept in both charts, and each of its evaluations also returns the gradient. The comparison measures convergence per evaluation and excludes rule construction and surrogate fitting.
 
@@ -272,7 +297,24 @@ Spherical t-designs work well, although they only work for the sphere, while oth
 
 ### Chart constructions on other compact manifolds
 
-**Embedded torus.** `DefaultTorusAtlas` has angle offsets $(\theta_0,\phi_0)$. Take each offset from $\{0,-\pi\}$, let $L=3\pi/4$, and use $[-L,L]^2$ around every offset. On each circle at least one of the offsets is within $\pi/2$, so the four products of the two one-dimensional bumps cover the torus. For each chart use $\eta(\cos(\theta-\theta_0)-\cos L)\eta(\cos(\phi-\phi_0)-\cos L)$. The cosine makes these functions well-defined across the angular seam. The volume density in the local coordinates is $r(R+r\cos(\theta))$, where $\theta$ is the angle after adding the chart offset.
+**Embedded torus.** A chart of the `DefaultTorusAtlas` is indexed by a pair of angle offsets $(\theta_0,\phi_0)$. It maps the local coordinates $a=(a_1,a_2)$ to the point with angle $\theta=\theta_0+a_1$ around the tube of radius $r$ and angle $\phi=\phi_0+a_2$ around the $z$-axis,
+
+``` math
+\varphi_{(\theta_0,\phi_0)}^{-1}(a) = \bigl((R+r\cos\theta)\cos\phi,\ (R+r\cos\theta)\sin\phi,\ r\sin\theta\bigr).
+```
+
+We use the four charts with offsets $(\theta_0,\phi_0)\in\{0,-\pi\}^2$, each with the coordinate box $B=[-L,L]^2$ for $L=3\pi/4$. Since $L<\pi$, the box is mapped injectively into the torus.
+
+The bump of each chart is a product of two one-dimensional bumps, one for each angle,
+
+``` math
+b_{(\theta_0,\phi_0)}(p) = \beta\bigl(\theta(p)-\theta_0\bigr)\,\beta\bigl(\phi(p)-\phi_0\bigr),
+\qquad \beta(t) = \eta(\cos t-\cos L),
+```
+
+where $\theta(p)$ and $\phi(p)$ are the angles of $p$, so the arguments of $\beta$ are the local coordinates of $p$ returned by `get_parameters`. Since $\cos t>\cos L$ exactly when $t$ is within $L$ of a multiple of $2\pi$, the factor $\beta(\theta(p)-\theta_0)$ is positive precisely on the arc of half-width $L$ around $\theta_0$, and the same holds for $\phi$. The bump is therefore supported in the image of the box $B$. Because $\beta$ is $2\pi$-periodic, the bump does not depend on which representative of an angle is used, in particular not across the seam at $\pm\pi$, where the angles computed from $p$ jump by $2\pi$. Every angle is within $\pi/2<L$ of $0$ or of $-\pi$, so at every point one of the two $\theta$ factors and one of the two $\phi$ factors are positive, and the four bumps have a positive sum everywhere on the torus.
+
+In chart $(\theta_0,\phi_0)$, the metric is $\operatorname{diag}\bigl(r^2,(R+r\cos(\theta_0+a_1))^2\bigr)$, so the volume density is $r(R+r\cos(\theta_0+a_1))$. The exact area of the torus is $4\pi^2Rr$.
 
 ``` julia
 torus = Manifolds.EmbeddedTorus(3.0, 1.0)
@@ -288,7 +330,25 @@ integrate(torus, _ -> 1, torus_rule), 4π^2 * torus.R * torus.r
 
     (118.43532800249237, 118.4352528130723)
 
-**Real Grassmannian.** A point of $\operatorname{Gr}(n,k)$ is represented by an orthonormal $n\times k$ matrix $P$. The `GrassmannAtlas` charts are indexed by $k$-element row sets $I$. If $C=\binom{n}{k}$, Cauchy–Binet gives $\sum_I |\det P_I|^2=1$. The bumps $b_I(P)=\eta(C|\det P_I|^2-1/2)$ therefore have positive sum and are invariant under a change of orthonormal frame. In chart $I$, the coordinates are $Z=P_{I^c}P_I^{-1}$. On the bump support each entry of $Z$ is bounded by $\sqrt{2C}$ by Cramer’s rule, since it is a ratio of two minors. This gives a box of dimension $k(n-k)$ for each row chart. The metric in these graph coordinates has density $\det(I+Z^\mathsf{T}Z)^{-n/2}$, obtained by taking the determinant of the metric on coordinate variations $U$ with squared norm $\operatorname{tr}((I+Z^\mathsf{T}Z)^{-1}U^\mathsf{T}(I+ZZ^\mathsf{T})^{-1}U)$.
+**Real Grassmannian.** A point of $\operatorname{Gr}(n,k)$ is represented by an $n\times k$ matrix $P$ with orthonormal columns, $P^\mathsf{T}P=I_k$, where $P$ and $PQ$ represent the same point for every orthogonal $k\times k$ matrix $Q$. For a set $i\subseteq\{1,\dots,n\}$ of row indices, let $P_i$ be the submatrix of $P$ consisting of the rows in $i$. The charts of the [`GrassmannAtlas`](@ref) are indexed by the $C=\binom{n}{k}$ sets $i$ of $k$ rows. Chart $i$ contains the points for which the $k\times k$ matrix $P_i$ is invertible. With $j=\{1,\dots,n\}\setminus i$ the remaining $n-k$ rows, the coordinates of such a point are the entries of the $(n-k)\times k$ matrix
+
+``` math
+Z = P_j P_i^{-1}.
+```
+
+They do not depend on the representative, since $(PQ)_j(PQ)_i^{-1}=P_jQQ^{-1}P_i^{-1}$. In the other direction, the chart places $Z$ in the rows $j$ and the identity in the rows $i$, and orthonormalizes the columns.
+
+*Bumps.* By the [Cauchy–Binet formula](https://en.wikipedia.org/wiki/Cauchy%E2%80%93Binet_formula), $1=\det(P^\mathsf{T}P)=\sum_i\det(P_i)^2$, where the sum runs over all $C$ sets of $k$ rows. We use the bumps $b_i(P)=\eta(C\det(P_i)^2-1/2)$. Since $\det((PQ)_i)=\det(P_i)\det(Q)$ and $\det(Q)=\pm1$, they do not depend on the representative either. At least one of the $C$ terms of the sum is at least $1/C$, and the corresponding bump is positive, so the bumps have a positive sum everywhere. Moreover, $b_i$ vanishes wherever $P_i$ is singular, so it is supported in chart $i$.
+
+*Coordinate box.* Let $r\in j$ be a row and $s\in\{1,\dots,k\}$ a column of $Z$. The row $z=P_rP_i^{-1}$ of $Z$ that corresponds to $r$ solves the linear system $P_i^\mathsf{T}z^\mathsf{T}=P_r^\mathsf{T}$. By [Cramer’s rule](https://en.wikipedia.org/wiki/Cramer%27s_rule),
+
+``` math
+Z_{rs} = z_s = \frac{\det\bigl(P_i \text{ with its } s\text{th row replaced by } P_r\bigr)}{\det(P_i)}.
+```
+
+Up to sign, the numerator is the minor $\det(P_{i'})$ for the set of $k$ rows $i'$ obtained from $i$ by replacing its $s$th element with $r$. By Cauchy–Binet, $\det(P_{i'})^2\le 1$. On the support of $b_i$, we have $\det(P_i)^2>1/(2C)$, hence $|Z_{rs}|<\sqrt{2C}$. The box $[-\sqrt{2C},\sqrt{2C}]^{k(n-k)}$ thus contains the support of the bump in every chart.
+
+The volume density in these coordinates is $\det(I_k+Z^\mathsf{T}Z)^{-n/2}$. It is derived in the documentation of [`log_local_metric_density`](@ref log_local_metric_density(::Grassmann{ℝ}, ::GrassmannAtlas, ::AbstractVector, ::Any)) for the `GrassmannAtlas`, which `partition_of_unity_quadrature` calls. The example below uses $\operatorname{Gr}(3,1)$, the real projective plane, with $C=3$ charts. Its area is $2\pi$, half of the area of the round $S^2$ that covers it twice.
 
 ``` julia
 grassmann = Grassmann(3, 1)
@@ -299,7 +359,7 @@ grassmann_patches = map(row_sets) do rows
     return gauss_box_patch(rows, sqrt(2C), manifold_dimension(grassmann), 96, bump)
 end
 grassmann_rule = partition_of_unity_quadrature(grassmann, GrassmannAtlas(), grassmann_patches)
-integrate(grassmann, _ -> 1, grassmann_rule), 2π  # Gr(3, 1) is the antipodal quotient of the round S².
+integrate(grassmann, _ -> 1, grassmann_rule), 2π
 ```
 
     (6.283123466220468, 6.283185307179586)
@@ -343,7 +403,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    0.9966414934068781
+    0.9990862471967187
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -405,8 +465,8 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    1.0001374402652534
-    0.0
+    0.999201072671434
+    0.07301705523521572
 
 ## Technical notes
 
