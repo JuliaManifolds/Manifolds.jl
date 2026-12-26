@@ -360,10 +360,59 @@ end
     det_local_metric(M::Grassmann, A::GrassmannAtlas, i::AbstractVector, a)
 
 Return the determinant of the local metric in the standard
-[`GrassmannAtlas`](@ref) at coordinates `a` in chart `i`.
+[`GrassmannAtlas`](@ref) at coordinates `a` in chart `i`. Writing
+`Z = reshape(a, n-k, k)`, it is given by
+
+````math
+\det g_Z = \det\left(I_k + Z^\mathsf{T}Z\right)^{-n},
+````
+
+see [`log_local_metric_density`](@ref log_local_metric_density(::Grassmann{ℝ}, ::GrassmannAtlas, ::AbstractVector, ::Any))
+for a derivation.
 """
 function det_local_metric(M::Grassmann{ℝ}, A::GrassmannAtlas, i::AbstractVector, a)
-    return det(local_metric(M, A, i, a))
+    return exp(2 * log_local_metric_density(M, A, i, a))
+end
+
+@doc raw"""
+    log_local_metric_density(M::Grassmann, A::GrassmannAtlas, i::AbstractVector, a)
+
+Return the logarithm of the metric density ``\sqrt{\det g_Z}`` in the standard
+[`GrassmannAtlas`](@ref) at coordinates `a` in chart `i`. Writing
+`Z = reshape(a, n-k, k)`, it is given by
+
+````math
+\log \sqrt{\det g_Z} = -\frac{n}{2} \log\det\left(I_k + Z^\mathsf{T}Z\right).
+````
+
+# Derivation
+
+Let ``G = I_k + Z^\mathsf{T}Z`` and ``H = I_{n-k} + ZZ^\mathsf{T}``. The push-through identity
+``Z G^{-1} = H^{-1} Z`` gives ``I_{n-k} - ZG^{-1}Z^\mathsf{T} = I_{n-k} - H^{-1}ZZ^\mathsf{T} = H^{-1}``,
+so the metric from [`inner`](@ref inner(::Grassmann{ℝ}, ::GrassmannAtlas, ::AbstractVector, ::Any, ::Any, ::Any))
+reads
+
+````math
+g_Z(U,V) = \operatorname{tr}\left(G^{-1} U^\mathsf{T} H^{-1} V\right)
+= \operatorname{vec}(U)^\mathsf{T} \left(G^{-1} \otimes H^{-1}\right) \operatorname{vec}(V),
+````
+
+using ``\operatorname{tr}(A^\mathsf{T}B) = \operatorname{vec}(A)^\mathsf{T}\operatorname{vec}(B)``,
+``\operatorname{vec}(H^{-1} V G^{-1}) = (G^{-1} \otimes H^{-1})\operatorname{vec}(V)``, and
+the symmetry of ``G``. The matrix of the metric in the coordinates `a = vec(Z)` is
+therefore the Kronecker product ``G^{-1} \otimes H^{-1}`` of a ``k×k`` and an
+``(n-k)×(n-k)`` matrix, whose determinant is ``\det(G)^{-(n-k)}\det(H)^{-k}``. By the
+[Weinstein–Aronszajn identity](https://en.wikipedia.org/wiki/Weinstein%E2%80%93Aronszajn_identity)
+``\det(I_{n-k} + ZZ^\mathsf{T}) = \det(I_k + Z^\mathsf{T}Z)``, that is ``\det H = \det G``,
+hence ``\det g_Z = \det(G)^{-n}``.
+"""
+function log_local_metric_density(M::Grassmann{ℝ}, ::GrassmannAtlas, i::AbstractVector, a)
+    _grassmann_chart_rows(M, i)
+    n, k = get_parameter(M.size)
+    coordinate_dimension = k * (n - k)
+    length(a) == coordinate_dimension || throw(DimensionMismatch("Expected $coordinate_dimension chart coordinates."))
+    Z = reshape(a, n - k, k)
+    return -n * logdet(I + transpose(Z) * Z) / 2
 end
 
 @doc raw"""

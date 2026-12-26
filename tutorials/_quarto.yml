@@ -4,6 +4,7 @@ project:
   render:
     - "*.qmd"
     - "!working-in-charts.qmd"
+    - "!integration.qmd"
 
 crossref:
   fig-prefix: Figure

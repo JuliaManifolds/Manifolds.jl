@@ -392,3 +392,187 @@ end
 function get_vector!(M::PowerManifoldNestedReplacing, Y, p, c, B::InducedBasis{ℝ, TangentSpaceType, <:PowerAtlas})
     return get_vector_induced_basis!(M, Y, p, c, B)
 end
+
+@doc raw"""
+    affine_connection!(M::AbstractPowerManifold, Zc, A::PowerAtlas, i, a, Xc, Yc)
+
+Compute the affine connection on the [`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`)
+`M` in chart `i` of the [`PowerAtlas`](@ref) `A`. It decouples and is computed elementwise.
+"""
+function affine_connection!(M::AbstractPowerManifold, Zc, A::PowerAtlas, i, a, Xc, Yc)
+    dim, offset = manifold_dimension(M.manifold), 0
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        affine_connection!(
+            M.manifold, view(Zc, r), A.atlas, _power_index(i, j),
+            view(a, r), view(Xc, r), view(Yc, r),
+        )
+        offset += dim
+    end
+    return Zc
+end
+
+@doc raw"""
+    check_chart_switch(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+
+Return `true` if the chart should be switched on at least one component of the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`.
+"""
+function check_chart_switch(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+    dim, offset = manifold_dimension(M.manifold), 0
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        check_chart_switch(M.manifold, A.atlas, _power_index(i, j), view(a, r)) && return true
+        offset += dim
+    end
+    return false
+end
+
+@doc raw"""
+    det_local_metric(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+
+Return the determinant of the local metric on the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`,
+i.e. the product of the determinants of the local metrics of the components.
+"""
+function det_local_metric(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+    dim, offset = manifold_dimension(M.manifold), 0
+    d = one(float(eltype(a)))
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        d *= det_local_metric(M.manifold, A.atlas, _power_index(i, j), view(a, r))
+        offset += dim
+    end
+    return d
+end
+
+@doc raw"""
+    inner(M::AbstractPowerManifold, A::PowerAtlas, i, a, Xc, Yc)
+
+Compute the inner product of vectors with coefficients `Xc` and `Yc` in the basis induced by
+chart `i` of the [`PowerAtlas`](@ref) `A`, i.e. the sum of the inner products on the components
+of the [`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`.
+"""
+function inner(M::AbstractPowerManifold, A::PowerAtlas, i, a, Xc, Yc)
+    dim, offset = manifold_dimension(M.manifold), 0
+    s = zero(float(promote_type(eltype(a), eltype(Xc), eltype(Yc))))
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        s += inner(
+            M.manifold, A.atlas, _power_index(i, j), view(a, r), view(Xc, r), view(Yc, r)
+        )
+        offset += dim
+    end
+    return s
+end
+
+@doc raw"""
+    inverse_local_metric(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+
+Return the inverse of the local metric on the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`.
+It is block diagonal, with the inverse local metrics of the components as blocks.
+"""
+inverse_local_metric(::AbstractPowerManifold, ::PowerAtlas, ::Any, ::Any)
+
+function inverse_local_metric!(M::AbstractPowerManifold, ginv::AbstractMatrix, A::PowerAtlas, i, a)
+    dim, offset = manifold_dimension(M.manifold), 0
+    fill!(ginv, zero(eltype(ginv)))
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        # not `inverse_local_metric!`, since atlases may specialize only the allocating variant
+        ginv[r, r] .= inverse_local_metric(M.manifold, A.atlas, _power_index(i, j), view(a, r))
+        offset += dim
+    end
+    return ginv
+end
+
+@doc raw"""
+    local_metric(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+
+Return the local metric on the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`.
+It is block diagonal, with the local metrics of the components as blocks.
+"""
+local_metric(::AbstractPowerManifold, ::PowerAtlas, ::Any, ::Any)
+
+function local_metric!(M::AbstractPowerManifold, g::AbstractMatrix, A::PowerAtlas, i, a)
+    dim, offset = manifold_dimension(M.manifold), 0
+    fill!(g, zero(eltype(g)))
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        # not `local_metric!`, since atlases may specialize only the allocating variant
+        g[r, r] .= local_metric(M.manifold, A.atlas, _power_index(i, j), view(a, r))
+        offset += dim
+    end
+    return g
+end
+
+@doc raw"""
+    log_local_metric_density(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+
+Return the logarithm of the metric density on the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M`,
+i.e. the sum of the logarithms of the metric densities of the components.
+"""
+function log_local_metric_density(M::AbstractPowerManifold, A::PowerAtlas, i, a)
+    dim, offset = manifold_dimension(M.manifold), 0
+    s = zero(float(eltype(a)))
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        s += log_local_metric_density(M.manifold, A.atlas, _power_index(i, j), view(a, r))
+        offset += dim
+    end
+    return s
+end
+
+@doc raw"""
+    transition_map(M::AbstractPowerManifold, A_from::PowerAtlas, i_from, A_to::PowerAtlas, i_to, a)
+
+Compute the transition map between charts of two [`PowerAtlas`](@ref)es on the
+[`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M` elementwise.
+"""
+function transition_map(
+        M::AbstractPowerManifold, A_from::PowerAtlas, i_from, A_to::PowerAtlas, i_to, a
+    )
+    return transition_map!(M, similar(a), A_from, i_from, A_to, i_to, a)
+end
+
+function transition_map!(
+        M::AbstractPowerManifold, y, A_from::PowerAtlas, i_from, A_to::PowerAtlas, i_to, a
+    )
+    dim, offset = manifold_dimension(M.manifold), 0
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        transition_map!(
+            M.manifold, view(y, r),
+            A_from.atlas, _power_index(i_from, j), A_to.atlas, _power_index(i_to, j), view(a, r),
+        )
+        offset += dim
+    end
+    return y
+end
+
+@doc raw"""
+    transition_map_diff(M::AbstractPowerManifold, A::PowerAtlas, i_from, a, c, i_to)
+
+Compute the differential of the transition map between charts of the [`PowerAtlas`](@ref) `A`
+on the [`AbstractPowerManifold`](@extref `ManifoldsBase.AbstractPowerManifold`) `M` elementwise.
+"""
+function transition_map_diff(M::AbstractPowerManifold, A::PowerAtlas, i_from, a, c, i_to)
+    c_out = similar(c, promote_type(eltype(a), eltype(c)))
+    return transition_map_diff!(M, c_out, A, i_from, a, c, i_to)
+end
+
+function transition_map_diff!(M::AbstractPowerManifold, c_out, A::PowerAtlas, i_from, a, c, i_to)
+    dim, offset = manifold_dimension(M.manifold), 0
+    for j in get_iterator(M)
+        r = (offset + 1):(offset + dim)
+        transition_map_diff!(
+            M.manifold, view(c_out, r), A.atlas,
+            _power_index(i_from, j), view(a, r), view(c, r), _power_index(i_to, j),
+        )
+        offset += dim
+    end
+    return c_out
+end

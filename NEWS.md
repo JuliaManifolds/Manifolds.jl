@@ -5,6 +5,19 @@ All notable changes to `Manifolds.jl` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.40] unreleased
+
+### Added
+
+* `integrate(M, f, method)` for numerical integration of functions on manifolds, with methods `ManifoldQuadrature` (points and weights) and `PartitionOfUnityIntegral` (Integrals.jl solvers in boxes in charts, requires loading Integrals.jl). `partition_of_unity_quadrature` constructs a `ManifoldQuadrature` from Euclidean quadrature rules in charts.
+* `ProductAtlas` and `PowerAtlas` now have componentwise methods of `affine_connection!`, `check_chart_switch`, `det_local_metric`, `inner`, `inverse_local_metric!`, `local_metric!`, `log_local_metric_density`, `transition_map` and `transition_map_diff` (the last two also in place).
+* `ProductAtlas` preserves immutable (`SArray`-based) coordinates and points in the allocating `get_point`, `get_parameters`, `affine_connection`, `transition_map` and `transition_map_diff` when the atlases of the factors do. `get_coordinates` and `get_vector` of `Euclidean` in the basis induced by a `RetractionAtlas` return static arrays for `SArray` inputs.
+* `affine_connection` and `affine_connection!` for `Euclidean` with a `RetractionAtlas`.
+
+### Fixed
+
+* `get_vector` and `get_coordinates` in the basis induced by the `:south` chart of `StereographicAtlas` no longer negate the vectors, so the basis vectors are the derivatives of `get_point`.
+
 ## [0.11.39] 2026-12-13
 
 ### Added
