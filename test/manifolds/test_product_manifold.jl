@@ -345,6 +345,21 @@ end
             M, get_point(M, A, i, ArrayPartition([0.1, 0.2], [0.3, 0.4])),
             get_point(M, A, i, [0.1, 0.2, 0.3, 0.4]),
         )
+        # in-place variants, which the allocating ones do not call
+        a_ip = [0.1, 0.2, 0.3, 0.4]
+        p_ip = allocate_result(M, get_point, a_ip)
+        @test get_point!(M, p_ip, A, i, a_ip) === p_ip
+        @test isapprox(M, p_ip, get_point(M, A, i, a_ip))
+        a_ip2 = similar(a_ip)
+        @test get_parameters!(M, a_ip2, A, i, p_ip) === a_ip2
+        @test a_ip2 ≈ a_ip
+        # coordinates stored in an `ArrayPartition`
+        a_ap = ArrayPartition([0.1, 0.2], [0.3, 0.4])
+        p_ap = allocate_result(M, get_point, a_ap)
+        @test p_ap isa ArrayPartition
+        @test map(size, p_ap.x) == ((3,), (2,))
+        @test get_point!(M, p_ap, A, i, a_ap) === p_ap
+        @test isapprox(M, p_ap, p_ip)
         A2 = ProductAtlas(StereographicAtlas(), get_default_atlas(M2))
         i2 = get_chart_index(M, A2, pa)
         @test i2 == (:north, pa.x[2])
