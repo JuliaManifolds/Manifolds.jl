@@ -12,6 +12,20 @@ function Manifolds.get_point!(::Euclidean, p, ::TestProductSwitchAtlas, i, a)
     return copyto!(p, a)
 end
 
+# shifted identity charts of a Euclidean space without any mutating methods, for testing that
+# product atlases preserve immutable coordinates
+struct TestProductImmutableAtlas <: Manifolds.AbstractAtlas{ℝ} end
+
+function Manifolds.get_point(::Euclidean, ::TestProductImmutableAtlas, i, a)
+    return i + a
+end
+function Manifolds.get_parameters(::Euclidean, ::TestProductImmutableAtlas, i, p)
+    return p - i
+end
+function Manifolds.transition_map_diff(::Euclidean, ::TestProductImmutableAtlas, i_from, a, c, i_to)
+    return c
+end
+
 @testset "Product manifold" begin
     @test_throws MethodError ProductManifold()
     M1 = Sphere(2)
@@ -395,6 +409,49 @@ end
         @test check_chart_switch(M_e, A_sw, (1, 1), [0.0, 0.0, 0.6, 0.0])
         @test transition_map(M_e, A_sw, (1, 1), get_default_atlas(M_e), ([1.0, 2.0], [1.0, 2.0]), [0.1, 0.2, 0.3, 0.4]) ≈
             [-0.9, -1.8, -0.7, -1.6]
+
+        # immutable coordinates are preserved if atlases of the factors preserve them
+        M_i = ProductManifold(Euclidean(2), Euclidean(3))
+        A_i = ProductAtlas(TestProductImmutableAtlas(), TestProductImmutableAtlas())
+        i_i = (SA[1.0, 2.0], SA[0.0, 1.0, 2.0])
+        j_i = (SA[0.0, 1.0], SA[1.0, 1.0, 1.0])
+        a_i = SA[0.1, 0.2, 0.3, 0.4, 0.5]
+        c_i = SA[1.0, 2.0, 3.0, 4.0, 5.0]
+        b_i = @inferred transition_map(M_i, A_i, i_i, A_i, j_i, a_i)
+        @test b_i isa SVector{5, Float64}
+        @test b_i ≈ [1.1, 1.2, -0.7, 0.4, 1.5]
+        @test transition_map(M_i, A_i, i_i, j_i, a_i) === b_i
+        @test @inferred(transition_map(M_i, get_default_atlas(M_i), i_i, get_default_atlas(M_i), j_i, a_i)) === b_i
+        d_i = @inferred transition_map_diff(M_i, A_i, i_i, a_i, c_i, j_i)
+        @test d_i isa SVector{5, Float64}
+        @test d_i === c_i
+        D_i = get_default_atlas(M_i)
+        @test @inferred(transition_map_diff(M_i, D_i, i_i, a_i, c_i, j_i)) === c_i
+        B_i = induced_basis(M_i, D_i, i_i)
+        q_i = get_point(M_i, D_i, i_i, a_i)
+        X_i = @inferred get_vector(M_i, q_i, c_i, B_i)
+        @test X_i isa ArrayPartition{Float64, Tuple{SVector{2, Float64}, SVector{3, Float64}}}
+        @test @inferred(get_coordinates(M_i, q_i, X_i, B_i)) === c_i
+        for A_k in (A_i, D_i)
+            p_i = @inferred get_point(M_i, A_k, i_i, a_i)
+            @test p_i isa ArrayPartition{Float64, Tuple{SVector{2, Float64}, SVector{3, Float64}}}
+            @test p_i.x[1] ≈ [1.1, 2.2]
+            @test p_i.x[2] ≈ [0.3, 1.4, 2.5]
+            a_i2 = @inferred get_parameters(M_i, A_k, i_i, p_i)
+            @test a_i2 isa SVector{5, Float64}
+            @test a_i2 ≈ a_i
+        end
+        @test @inferred(affine_connection(M_i, D_i, i_i, a_i, c_i, c_i)) === zero(c_i)
+        Z_i = ones(5)
+        @test Manifolds.affine_connection!(M_i, Z_i, D_i, i_i, a_i, c_i, c_i) === Z_i
+        @test Z_i == zeros(5)
+        # factors that do not preserve immutable coordinates still work
+        @test transition_map(M_s, A_s, i_s, j_s, SVector{3}(a_s)) ≈ b
+        @test transition_map_diff(M_s, A_s, i_s, SVector{3}(a_s), SVector{3}(Xc), j_s) ≈ db
+        @test affine_connection(M_s, A_s, i_s, SVector{3}(a_s), SVector{3}(Xc), SVector{3}(Yc)) ≈ Zc
+        p_s = get_point(M_s, A_s, i_s, SVector{3}(a_s))
+        @test isapprox(M_s, p_s, get_point(M_s, A_s, i_s, a_s))
+        @test get_parameters(M_s, A_s, i_s, p_s) ≈ a_s
     end
 
     @testset "Componentwise conversions" begin

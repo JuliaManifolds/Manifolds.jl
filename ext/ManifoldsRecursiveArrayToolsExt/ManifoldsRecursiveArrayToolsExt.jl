@@ -12,13 +12,14 @@ using Manifolds:
     PowerManifoldNestedReplacing
 
 using Manifolds: bundle_transport_tangent_direction, bundle_transport_tangent_to
-using Manifolds: PowerManifoldMultidimensional, _write
+using Manifolds: PowerManifoldMultidimensional, _split_coordinates, _write
 
 import Manifolds:
     adjoint_Jacobi_field,
     allocate,
     allocate_result,
     get_coordinates,
+    get_point,
     get_vector,
     get_vectors,
     jacobi_field,

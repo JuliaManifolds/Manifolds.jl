@@ -112,6 +112,24 @@ function default_approximation_method(::Euclidean, ::typeof(median), ::Type{<:Nu
     return EfficientEstimator()
 end
 
+@doc raw"""
+    affine_connection(M::Euclidean, A::RetractionAtlas, i, a, Xc, Yc)
+    affine_connection!(M::Euclidean, Zc, A::RetractionAtlas, i, a, Xc, Yc)
+
+Compute the affine connection on the [`Euclidean`](@ref) manifold `M` in a chart of the
+[`RetractionAtlas`](@ref) `A`. The charts are affine, so all Christoffel symbols vanish and
+the result is the zero vector.
+"""
+function affine_connection(::Euclidean, ::RetractionAtlas, i, a, Xc, Yc)
+    T = promote_type(eltype(a), eltype(Xc), eltype(Yc))
+    # `map` instead of `similar` preserves immutable coordinates
+    return map(Returns(zero(T)), Xc)
+end
+
+function affine_connection!(::Euclidean, Zc, ::RetractionAtlas, i, a, Xc, Yc)
+    return fill!(Zc, zero(eltype(Zc)))
+end
+
 function det_local_metric(
         ::MetricManifold{𝔽, <:AbstractManifold, EuclideanMetric},
         p,
@@ -251,6 +269,12 @@ function get_coordinates_orthonormal!(::Euclidean{ℂ}, c, p, X, ::ComplexNumber
     return c
 end
 
+# immutable results; mutable inputs use the generic method, which does not alias them
+function get_coordinates_induced_basis(
+        ::Euclidean{ℝ}, p, X::SArray, ::InducedBasis{ℝ, TangentSpaceType, <:RetractionAtlas}
+    )
+    return vec(X)
+end
 function get_coordinates_induced_basis!(
         M::Euclidean, c, p, X, ::InducedBasis{ℝ, TangentSpaceType, <:RetractionAtlas}
     )
@@ -363,6 +387,13 @@ function get_vector_diagonalizing!(M::Euclidean, Y, ::Any, c, B::DiagonalizingOr
     S = representation_size(M)
     copyto!(Y, reshape(c, S))
     return Y
+end
+# immutable results; mutable inputs use the generic method, which does not alias them
+function get_vector_induced_basis(
+        ::Euclidean{ℝ, TypeParameter{S}}, ::Any, c::SVector,
+        ::InducedBasis{ℝ, TangentSpaceType, <:RetractionAtlas},
+    ) where {S <: Tuple}
+    return reshape(c, Size(S))
 end
 function get_vector_induced_basis!(M::Euclidean, Y, ::Any, c, B::InducedBasis{ℝ, TangentSpaceType, <:RetractionAtlas})
     S = representation_size(M)

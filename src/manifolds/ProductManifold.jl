@@ -148,6 +148,12 @@ function get_chart_index(M::ProductManifold, A::ProductAtlas, i::Tuple, a)
     end
 end
 
+function get_parameters(M::ProductManifold, A::ProductAtlas, i::Tuple, p)
+    # concatenation instead of `get_parameters!` preserves immutable coordinates
+    reps = map(get_parameters, M.manifolds, A.atlases, i, submanifold_components(M, p))
+    return vcat(reps...)
+end
+
 function get_parameters!(M::ProductManifold, a, A::ProductAtlas, i::Tuple, p)
     offset = 0
     map(M.manifolds, A.atlases, i, submanifold_components(M, p)) do Mj, Aj, ij, pj
@@ -205,12 +211,42 @@ function get_vector!(M::ProductManifold, X, p, Xⁱ, B::InducedBasis{ℝ, Tangen
     return get_vector_induced_basis!(M, X, p, Xⁱ, B)
 end
 
+"""
+    _split_coordinates(M::ProductManifold, a)
+
+Split the vector of coordinates `a` into a tuple of coordinates on the factors of `M`.
+The parts are views, unless `a` is a `StaticVector`, in which case they are static as well.
+"""
+function _split_coordinates(M::ProductManifold, a)
+    ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
+    return map(r -> view(a, r), ranges)
+end
+_split_coordinates(M::ProductManifold, a::StaticVector) = _split_static(a, 0, M.manifolds...)
+
+# recursion over the factors, since it is type stable for factors with statically known size
+_split_static(::StaticVector, offset) = ()
+function _split_static(a::StaticVector, offset, M::AbstractManifold, Ms::AbstractManifold...)
+    dim = manifold_dimension(M)
+    part = a[SVector(ntuple(k -> offset + k, Val(dim)))]
+    return (part, _split_static(a, offset + dim, Ms...)...)
+end
+
 @doc raw"""
+    affine_connection(M::ProductManifold, A::ProductAtlas, i, a, Xc, Yc)
     affine_connection!(M::ProductManifold, Zc, A::ProductAtlas, i, a, Xc, Yc)
 
 Compute the affine connection on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M` in chart `i`
 of the [`ProductAtlas`](@ref) `A`. It decouples and is computed separately on every factor.
 """
+function affine_connection(M::ProductManifold, A::ProductAtlas{ℝ}, i, a, Xc, Yc)
+    # concatenation instead of `affine_connection!` preserves immutable coordinates
+    reps = map(
+        affine_connection, M.manifolds, A.atlases, i,
+        _split_coordinates(M, a), _split_coordinates(M, Xc), _split_coordinates(M, Yc),
+    )
+    return vcat(reps...)
+end
+
 function affine_connection!(M::ProductManifold, Zc, A::ProductAtlas{ℝ}, i, a, Xc, Yc)
     ranges = ManifoldsBase._get_dim_ranges(map(manifold_dimension, M.manifolds))
     map(M.manifolds, A.atlases, i, ranges) do Mj, Aj, ij, r
@@ -321,7 +357,12 @@ Compute the transition map between charts of two [`ProductAtlas`](@ref)es on the
 function transition_map(
         M::ProductManifold, A_from::ProductAtlas{ℝ}, i_from, A_to::ProductAtlas{ℝ}, i_to, a
     )
-    return transition_map!(M, similar(a), A_from, i_from, A_to, i_to, a)
+    # concatenation instead of `transition_map!` preserves immutable coordinates
+    reps = map(
+        transition_map, M.manifolds, A_from.atlases, i_from, A_to.atlases, i_to,
+        _split_coordinates(M, a),
+    )
+    return vcat(reps...)
 end
 
 function transition_map!(
@@ -343,8 +384,12 @@ Compute the differential of the transition map between charts of the [`ProductAt
 on the [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`) `M` separately on every factor.
 """
 function transition_map_diff(M::ProductManifold, A::ProductAtlas{ℝ}, i_from, a, c, i_to)
-    c_out = similar(c, promote_type(eltype(a), eltype(c)))
-    return transition_map_diff!(M, c_out, A, i_from, a, c, i_to)
+    # concatenation instead of `transition_map_diff!` preserves immutable coordinates
+    reps = map(
+        transition_map_diff, M.manifolds, A.atlases, i_from,
+        _split_coordinates(M, a), _split_coordinates(M, c), i_to,
+    )
+    return vcat(reps...)
 end
 
 function transition_map_diff!(M::ProductManifold, c_out, A::ProductAtlas{ℝ}, i_from, a, c, i_to)
