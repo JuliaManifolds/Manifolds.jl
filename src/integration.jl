@@ -24,8 +24,10 @@ A quadrature rule on a manifold given by points ``p_k`` and weights ``w_k``, whi
 approximates
 
 ```math
-\int_{\mathcal M} f(p) \,\mathrm{d}V(p) ≈ \sum_k w_k f(p_k).
+\int_{\mathcal M} f(p) \,\mathrm{d}V(p) ≈ \sum_k w_k f(p_k),
 ```
+
+where ``V`` is the Riemannian volume measure of the manifold ``\mathcal M``.
 
 # Constructor
 

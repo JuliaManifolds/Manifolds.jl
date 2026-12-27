@@ -49,7 +49,7 @@ We used the function [`manifold_volume`](@ref) to get the volume of the set over
 One way to compute a quadrature is through charts from an atlas that cover (possibly multiple ones with an overlap) the entire manifold.
 This way we can either design quadratures with fixed points, or utilize adaptive Euclidean quadratures.
 
-Let $\varphi_i: U_i \to \mathbb R^d$ be charts on a $d$-dimensional compact Riemannian manifold. In each chart choose a bounded coordinate box $B_i$ whose image under $\varphi_i^{-1}$ lies within the chart. Choose nonnegative bumps $b_i$ supported in those images, with $\sum_j b_j(p)>0$ everywhere on the manifold. Then $\chi_i(p)=b_i(p)/\sum_j b_j(p)$ form a partition of unity. The normalizing sum counts each point once in the integral, even when several patches overlap.
+Let $\varphi_i: U_i \to \mathbb R^d$ be charts on a $d$-dimensional compact Riemannian manifold. In each chart choose a bounded coordinate box $B_i$ whose image under $\varphi_i^{-1}$ lies within the chart. Choose nonnegative bumps $b_i$ supported in those images, with $\sum_j b_j(p)>0$ everywhere on the manifold. Then $\chi_i(p)=b_i(p)/\sum_j b_j(p)$ form a partition of unity. We also define a patch as an object of type [`ChartBoxPatch`](@ref) that combines a chart, a bump function and rectangular bounds on each chart parameter. The normalizing sum counts each point once in the integral, even when several patches overlap.
 
 ``` math
 \int_{\mathcal M} f\,\mathrm dV
@@ -84,10 +84,14 @@ end
 
 sphere = Sphere(2)
 sphere_rule = sphere_quadrature(sphere, 64)
-integrate(sphere, _ -> 1, sphere_rule), integrate(sphere, p -> p[1]^2, sphere_rule)
+int_1 = integrate(sphere, _ -> 1, sphere_rule)
+println("Integral of _ -> 1: ", int_1)
+int_2 = integrate(sphere, p -> p[1]^2, sphere_rule)
+println("Integral of p -> p[1]^2", int_2)
 ```
 
-    (12.566374666380044, 4.188789403114738)
+    Integral of _ -> 1: 12.566374666380044
+    Integral of p -> p[1]^24.188789403114738
 
 In `StereographicAtlas`, a point $p=(p_1, p_2, \dots, p_{d+1})$ with coordinates $a$ in the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own coordinates, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across the region where $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
 
@@ -114,7 +118,7 @@ The solver receives its tolerances separately for each patch. For integrands wit
 
 ### Integrating a gradient-enhanced surrogate
 
-If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging (GEK) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity:
+If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging (GEK) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i \colon B_i \to \mathbb{R}$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity $\chi_i$:
 
 ``` math
 f(p) \approx \tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
@@ -155,7 +159,7 @@ Each chart draws Sobol points in its box and keeps those where its bump is posit
 ``` julia
 using Surrogates: GEK, SobolSample, sample
 
-function chart_samples(M, A, patch, n)
+function chart_samples(M::AbstractManifold, A::AbstractAtlas, patch::ChartBoxPatch, n)
     coordinates = sample(n, patch.lower, patch.upper, SobolSample())
     return filter(a -> patch.bump(get_point(M, A, patch.i, collect(a))) > 0, coordinates)
 end
@@ -167,7 +171,7 @@ function gek_log_likelihood(s)
 end
 
 function chart_gek(
-        M, A, patch, coordinates, f, euclidean_gradient;
+        M::AbstractManifold, A::AbstractAtlas, patch::ChartBoxPatch, coordinates, f, euclidean_gradient;
         scales = exp10.(range(-1, 2.5; length = 36))
     )
     B = induced_basis(M, A, patch.i)
@@ -184,7 +188,7 @@ function chart_gek(
     return argmax(gek_log_likelihood, fits)
 end
 
-function blend_surrogates(M, A, patches, surrogates)
+function blend_surrogates(M::AbstractManifold, A::AbstractAtlas, patches, surrogates)
     return function (p)
         bumps = map(patch -> patch.bump(p), patches)
         value = sum(zip(patches, surrogates, bumps)) do (patch, s, b)
@@ -201,23 +205,53 @@ surrogates = map(sphere_patches, samples) do patch, a
     return chart_gek(sphere, StereographicAtlas(), patch, a, p -> p[1]^2, p -> [2p[1], 0, 0])
 end
 surrogate = blend_surrogates(sphere, StereographicAtlas(), sphere_patches, surrogates)
-sum(length, samples), integrate(sphere, surrogate, fine_rule) - 4π / 3
+println("Total number of samples: ", sum(length, samples))
+println("Difference between the GEK approximation and the exact value: ", integrate(sphere, surrogate, fine_rule) - 4π / 3)
 ```
 
-    (200, -1.1171992566616495e-6)
+    Total number of samples: 200
+    Difference between the GEK approximation and the exact value: -1.1171992566616495e-6
 
 Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with an error of about $10^{-6}$. Each surrogate uses the Gaussian correlation $\exp(-\theta\lVert a-a'\rVert^2)$ with one scale $\theta$ for all coordinates, because stereographic charts are conformal. Among the scales on a logarithmic grid, `chart_gek` picks the one with the largest likelihood of the observations. Every candidate requires a factorization of a dense matrix with $N(d+1)$ rows for $N$ points in the chart, so the grid has only 36 points. Without a given `theta`, `GEK` would instead search for one scale per coordinate from several random starting points. That search takes thousands of factorizations, and for the sphere it ends at nearly equal scales.
 
 ### Convergence on the sphere
 
-A spherical $t$-design uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following the comparison across smoothness classes in [AnChen:2016](@cite), we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. See [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) and [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html).
+A [spherical $t$-design](https://en.wikipedia.org/wiki/Spherical_design) uses equal weights $4\pi/N$ and integrates all restrictions of polynomials in three variables of degree at most $t$ exactly on $S^2$. The experiment below uses published antipodal designs with $N\simeq t^2/2$. Following the comparison across smoothness classes in [AnChen:2016](@cite), we use a smooth peak and a function with a cusp at a point. Both have known integrals since $z=u^\mathsf{T}p$ has surface measure $2\pi\,\mathrm dz$ for a unit vector $u$. Beentjes also compares chart-based product quadrature with sphere-specific rules. See [Beentjes, *Quadrature on a Spherical Surface*](https://cbeentjes.github.io/files/Ramblings/QuadratureSphere.pdf) and [Womersley’s antipodal spherical designs](https://web.maths.unsw.edu.au/~rsw/Sphere/EffSphDes/ss.html).
 
 We plot absolute error against the number of integrand evaluations. Each Monte Carlo point is the root-mean-square error over 64 seeded repetitions with the same per-repetition budget as the corresponding $t$-design. For uniform independent samples and finite integrand variance, the Monte Carlo root-mean-square error is $\operatorname{vol}(\mathcal M)\sqrt{\operatorname{Var}(f)/N}$. The partition-of-unity budget counts only nodes with nonzero weight, since [`partition_of_unity_quadrature`](@ref) drops the others. The GEK budget counts the Sobol points kept in both charts, and each of its evaluations also returns the gradient. The comparison measures convergence per evaluation and excludes rule construction and surrogate fitting.
+
+We first define the two integrands, $f_1(p)=e^{8(u^\mathsf{T}p-1)}$ and $f_2(p)=\sqrt{1-u^\mathsf{T}p}$. The first one is a smooth peak at $u$. The second one equals $\|p-u\|/\sqrt 2$, so it is continuous but not differentiable at $u$. We choose $u$ away from the coordinate axes so that it is not aligned with the centers of the charts. The ambient Euclidean gradients are needed only by the GEK surrogate. Substituting $z=u^\mathsf{T}p$ gives the exact values
+
+``` math
+2\pi\int_{-1}^1 e^{8(z-1)}\,\mathrm dz = \frac{\pi}{4}\bigl(1-e^{-16}\bigr),
+\qquad
+2\pi\int_{-1}^1 \sqrt{1-z}\,\mathrm dz = \frac{8\sqrt 2\,\pi}{3}.
+```
 
 ``` julia
 using Downloads, Printf, Statistics
 import CairoMakie as Makie
 
+u = normalize([1.0, 2.0, 3.0])
+functions = (p -> exp(8 * (dot(u, p) - 1)), p -> sqrt(max(0, 1 - dot(u, p))))
+euclidean_gradients = (p -> 8 * exp(8 * (dot(u, p) - 1)) * u, p -> -u / (2 * sqrt(max(0, 1 - dot(u, p)))))
+exact = (π / 4 * (1 - exp(-16)), 8sqrt(2) * π / 3)
+```
+
+Each of the following four blocks tests one method and stores a collection of pairs. The first element of a pair is the number of integrand evaluations, and the second one is a tuple with the errors for $f_1$ and $f_2$.
+
+**Partition of unity.** We reuse `sphere_quadrature` from the beginning of this section and increase the number $n$ of Gauss–Legendre nodes per coordinate. The two charts have $2n^2$ nodes in total, of which `Q.points` contains those with nonzero weight. The same rule is applied to both integrands.
+
+``` julia
+chart_errors = map((4, 6, 8, 10, 14, 18, 24, 32, 40, 52, 64)) do n
+    Q = sphere_quadrature(sphere, n)
+    return (length(Q.points), abs.(map(f -> integrate(sphere, f, Q), functions) .- exact))
+end
+```
+
+**Spherical $t$-designs.** The function `spherical_design` downloads the design with $N$ points and degree $t$, unless the file is already in the given directory. Each line of the file contains the three coordinates of one point, and the assertion checks that there are $N$ points of unit norm. Since the points already lie on the sphere, no charts are needed, and we can construct a [`ManifoldQuadrature`](@ref) directly from the points and the equal weights $4\pi/N$. The pairs $(t,N)$ in `design_sizes` are taken from the published list.
+
+``` julia
 function spherical_design(t, N, directory)
     file = @sprintf("ss%03d.%05d", t, N)
     path = joinpath(directory, file)
@@ -230,16 +264,7 @@ function spherical_design(t, N, directory)
     return points
 end
 
-u = normalize([1.0, 2.0, 3.0])
-functions = (p -> exp(8 * (dot(u, p) - 1)), p -> sqrt(max(0, 1 - dot(u, p))))
-euclidean_gradients = (p -> 8 * exp(8 * (dot(u, p) - 1)) * u, p -> -u / (2 * sqrt(max(0, 1 - dot(u, p)))))
-exact = (π / 4 * (1 - exp(-16)), 8sqrt(2) * π / 3)
 design_sizes = ((5, 12), (7, 32), (9, 48), (13, 94), (17, 156), (23, 278), (31, 498), (41, 864), (55, 1542), (73, 2704))
-
-chart_errors = map((4, 6, 8, 10, 14, 18, 24, 32, 40, 52, 64)) do n
-    Q = sphere_quadrature(sphere, n)
-    return (length(Q.points), abs.(map(f -> integrate(sphere, f, Q), functions) .- exact))
-end
 
 # Set SPHERICAL_DESIGN_DIR to an existing directory of downloaded files to reuse them.
 design_errors = mktempdir() do directory
@@ -249,7 +274,11 @@ design_errors = mktempdir() do directory
         return (N, abs.(map(f -> integrate(sphere, f, Q), functions) .- exact))
     end
 end
+```
 
+**Monte Carlo.** For each design size $N$, we call `simple_mc_integrate` 64 times with $N$ random points and compute the root-mean-square of the 64 errors. A single run would give a noisy curve, because its error can be small by chance. The seed of the random number generator is fixed to make the result reproducible.
+
+``` julia
 rng = MersenneTwister(6439)
 mc_errors = map(design_sizes) do (_, N)
     rms = map(functions, exact) do f, value
@@ -258,7 +287,11 @@ mc_errors = map(design_sizes) do (_, N)
     end
     return (N, rms)
 end
+```
 
+**GEK surrogate.** We repeat the steps from the previous section with $n$ Sobol points drawn in each chart box. The sample points do not depend on the integrand, so both integrands share them. For each integrand, we fit one surrogate per chart, blend the two, and integrate the result with `fine_rule`. The rule evaluates only the surrogate, so its nodes do not count towards the budget.
+
+``` julia
 gek_errors = map((16, 32, 64, 128, 256, 512)) do n
     samples = map(patch -> chart_samples(sphere, StereographicAtlas(), patch, n), sphere_patches)
     errors = map(functions, euclidean_gradients, exact) do f, euclidean_gradient, value
@@ -272,7 +305,7 @@ gek_errors = map((16, 32, 64, 128, 256, 512)) do n
 end
 ```
 
-    ((32, (0.3157965760497603, 0.2471297928661258)), (44, (0.14048538127259613, 0.09800908023381893)), (100, (0.022500847244783295, 0.010052532559731375)), (200, (1.1856596497050731e-5, 0.006575352074134955)), (408, (9.062250417857243e-7, 0.0005775818689421897)), (816, (7.747875082619871e-7, 0.0002444182958747376)))
+Finally, we plot the errors on logarithmic axes. Errors below the floating-point resolution of the exact value are raised to that level, since zero cannot be shown on a logarithmic axis.
 
 ``` julia
 figure = Makie.Figure(size = (850, 330))
@@ -292,7 +325,7 @@ end
 figure
 ```
 
-![](integration_files/figure-commonmark/cell-9-output-1.png)
+![](integration_files/figure-commonmark/cell-13-output-1.png)
 
 Spherical t-designs work well, although they only work for the sphere, while other methods can be applied to a wide range of manifolds and manifolds with corners. Also note that the regularization of the GEK covariance matrix limits its accuracy: doubling the number of points does not reduce the error for the peak much below $10^{-6}$. Fitting the surrogates takes most of the computing time in this comparison.
 
@@ -404,7 +437,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    0.998979939708536
+    0.99866355653809
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -466,8 +499,8 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    0.9998872098944243
-    0.03636265590118847
+    1.0004347807487133
+    0.16216513137935712
 
 ## Technical notes
 
@@ -492,3 +525,40 @@ It is, however, unclear what are the practical benefits of considering Haar meas
 Pages = ["integration.md"]
 Canonical=false
 ```
+
+ ```@raw html 
+ <details> 
+   <summary>Technical Details</summary> 
+ ``` 
+
+This tutorial is cached. It was last run on the following package versions.
+
+    Status `~/.julia/dev/Manifolds/tutorials/Project.toml`
+      [1a22d4ce] BoundaryValueDiffEqMIRK v1.19.4
+      [336ed68f] CSV v1.3.0
+      [13f3f980] CairoMakie v0.15.17
+      [a93c6f00] DataFrames v1.8.3
+    ⌃ [459566f4] DiffEqCallbacks v4.20.1
+    ⌃ [31c24e10] Distributions v0.25.136
+      [442a2c76] FastGaussQuadrature v1.3.0
+      [1baab800] HybridArrays v0.4.16
+    ⌃ [de52edbc] Integrals v5.6.1
+      [9d80ff41] ManifoldMakie v0.1.3
+      [1cead3c2] Manifolds v0.11.39 `.`
+      [3362f125] ManifoldsBase v2.6.6
+      [6f286f6a] MultivariateStats v0.10.5
+      [51fcb6bd] NamedColors v0.2.3
+    ⌃ [1dea7af3] OrdinaryDiffEq v7.8.3
+      [91a5bcdd] Plots v1.41.11
+    ⌃ [731186ca] RecursiveArrayTools v4.7.0
+      [276daf66] SpecialFunctions v2.9.2
+    ⌃ [90137ffa] StaticArrays v1.9.26
+    ⌃ [6fc51010] Surrogates v9.0.1
+      [d6f4376e] Markdown v1.11.0
+    Info Packages marked with ⌃ have new versions available and may be upgradable.
+
+This tutorial was last rendered December 27, 2026, 17:22:51.
+
+```@raw html 
+</details> 
+``` 
