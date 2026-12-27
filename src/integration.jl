@@ -13,7 +13,7 @@ Approximate the integral
 ```math
 \int_{\mathcal M} f(p) \,\mathrm{d}V(p)
 ```
-of the function `f(p)` with respect to the Riemannian volume measure of `M`, using `method`.
+of the function `f(p)` with respect to the Riemannian volume measure ``V`` of `M`, using `method`.
 """
 function integrate end
 
