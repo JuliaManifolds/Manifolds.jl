@@ -47,9 +47,9 @@ if [[ ${#notebooks[@]} -eq 0 ]]; then
     skipped=()
     while IFS= read -r notebook; do skipped+=("$notebook"); done < <(skipped_notebooks)
     [[ ${#skipped[@]} -gt 0 ]] || die "$config does not exclude any existing notebook"
-    echo "Notebooks excluded in $config:" >&2
+    echo "Select notebook to render (from those excluded in $config):" >&2
     PS3="Number of the notebook to render: "
-    all="all of them"
+    all="all of the above"
     select notebook in "${skipped[@]}" "$all"; do
         [[ -n $notebook ]] && break
         echo "Enter a number from 1 to $((${#skipped[@]} + 1)), or press Ctrl-C to quit." >&2

@@ -437,7 +437,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    0.99866355653809
+    1.0009443685241872
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -499,8 +499,8 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    1.0004347807487133
-    0.16216513137935712
+    0.9995335849459245
+    0.080348575118922
 
 ## Technical notes
 
@@ -515,9 +515,27 @@ However, once a constant is picked (and it must be picked before any useful comp
 
 ### Haar measures
 
-On Lie groups the situation regarding integration is more complicated.
-Invariance under left or right group action is a desired property that leads one to consider Haar measures [Tornier:2020](@cite).
-It is, however, unclear what are the practical benefits of considering Haar measures over the Lebesgue measure of the underlying manifold, which often turns out to be invariant anyway.
+On a Lie group $G$, we can ask that translating a region preserve its volume.
+A left Haar measure $\mu$ satisfies $\mu(aA) = \mu(A)$ for every $a \in G$ and every [Borel set](https://en.wikipedia.org/wiki/Borel_set) $A \subseteq G$.
+For a right Haar measure the corresponding condition is $\mu(Aa) = \mu(A)$ [Tornier:2020](@cite).
+
+If the Riemannian metric is left-invariant, each left translation $p \mapsto ap$ is an isometry and therefore preserves Riemannian volume.
+Thus the Riemannian volume measure is a left Haar measure.
+Similarly, a right-invariant metric gives a right Haar measure.
+Since left Haar measures are unique up to a positive constant, any two left-invariant metrics give proportional volume measures, and the same holds for right-invariant metrics.
+In general, left and right Haar measures need not be proportional.
+
+Can we obtain every Haar measure this way?
+On an $n$-dimensional Lie group, multiplying the metric by a constant $c > 0$ multiplies its volume measure by $c^{n/2}$.
+To see this, let $g = (g_{ij})$ be the matrix of the metric $g$ in local chart with parameters $a$.
+The Riemannian volume element is $\mathrm{d}V(p) = \sqrt{\det g}\,\mathrm{d}a$, where $\mathrm{d}a$ denotes Lebesgue measure.
+Rescaling $g$ by $c$ multiplies each of the $n$ rows of $g$ by $c$, so $\det(cg) = c^n \det g$.
+Taking the square root gives the scaling factor $c^{n/2}$.
+
+For $n > 0$, we can therefore obtain any left Haar measure by rescaling a left-invariant metric, and similarly for right Haar measures.
+For $n = 0$, the scaling factor is always $1$.
+In this case $G$ is discrete, and each tangent space contains only the zero vector, so there is just one Riemannian metric.
+Its volume measure assigns mass $1$ to each point (the counting measure), whereas a Haar measure can assign any fixed positive mass to each point.
 
 ## Literature
 
@@ -557,7 +575,7 @@ This tutorial is cached. It was last run on the following package versions.
       [d6f4376e] Markdown v1.11.0
     Info Packages marked with ⌃ have new versions available and may be upgradable.
 
-This tutorial was last rendered December 27, 2026, 17:22:51.
+This tutorial was last rendered December 28, 2026, 14:48:17.
 
 ```@raw html 
 </details> 
