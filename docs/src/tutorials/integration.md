@@ -70,9 +70,9 @@ south_sphere_bump(p) = smooth_cutoff(0.5 - p[1])
 
 function gauss_box_patch(index, L, d, n, bump)
     x, w = gausslegendre(n)
-    coordinates = vec([collect(a) for a in Iterators.product(ntuple(_ -> L .* x, d)...)])
+    parameters = vec([collect(a) for a in Iterators.product(ntuple(_ -> L .* x, d)...)])
     weights = vec([prod(v) for v in Iterators.product(ntuple(_ -> L .* w, d)...)])
-    return ChartQuadraturePatch(index, bump, coordinates, weights)
+    return ChartQuadraturePatch(index, bump, parameters, weights)
 end
 
 function sphere_quadrature(M, n)
@@ -93,7 +93,7 @@ println("Integral of p -> p[1]^2", int_2)
     Integral of _ -> 1: 12.566374666380044
     Integral of p -> p[1]^24.188789403114738
 
-In `StereographicAtlas`, a point $p=(p_1, p_2, \dots, p_{d+1})$ with coordinates $a$ in the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own coordinates, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across the region where $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
+In `StereographicAtlas`, a point $p=(p_1, p_2, \dots, p_{d+1})$ with parameters $a$ in the north chart has $p_1=(1-\|a\|^2)/(1+\|a\|^2)$, with the opposite sign in the south chart. The bump $\eta(1/2\pm p_1)$ of a chart is positive precisely where $(1-\|a\|^2)/(1+\|a\|^2)>-1/2$ in its own parameters, that is, where $\|a\|^2<3$. Hence the box $[-\sqrt{3},\sqrt{3}]^d$ contains its support. The two positive regions cover the sphere and overlap across the region where $|p_1|<1/2$. The volume density in either chart is $(2/(1+\|a\|^2))^d$. For $S^2$ the two integrals above have exact values $4\pi$ and $4\pi/3$.
 
 ### Adaptive integration in the charts
 
@@ -118,7 +118,7 @@ The solver receives its tolerances separately for each patch. For integrands wit
 
 ### Integrating a gradient-enhanced surrogate
 
-If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging (GEK) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i \colon B_i \to \mathbb{R}$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity $\chi_i$:
+If the gradient of the integrand is available, we can fit a surrogate to function values and gradients at a few points and integrate the surrogate instead of the integrand. Gradient-enhanced Kriging ([GEK](https://docs.sciml.ai/Surrogates/stable/gek/)) from [Surrogates.jl](https://docs.sciml.ai/Surrogates/stable/) fits functions on boxes in $\mathbb R^d$. We therefore fit one surrogate $s_i \colon B_i \to \mathbb{R}$ to the pullback $f\circ\varphi_i^{-1}$ on each box $B_i$ and combine them with the partition of unity $\chi_i$:
 
 ``` math
 f(p) \approx \tilde f(p) = \sum_i \chi_i(p)\, s_i(\varphi_i(p)).
@@ -154,40 +154,53 @@ In the sphere example, $f$ is the restriction of $F:\mathbb R^3\to\mathbb R$, $F
 
 The removed component is orthogonal to every $E_k(p)$, so $\langle\nabla F(p),E_k(p)\rangle_{\mathbb R^3}$ gives the same chart derivative.
 
-Each chart draws Sobol points in its box and keeps those where its bump is positive, since the surrogate contributes to the integral only there. Only these points are evaluated.
+The implementation consists of the following steps. The functions take the manifold, the atlas and the patches as arguments, so only the last block is specific to the sphere.
+
+**Sampling.** Each chart draws [Sobol points](https://en.wikipedia.org/wiki/Sobol_sequence) in its box and keeps those where its bump is positive, since the surrogate contributes to the integral only there. Only these points are evaluated. The argument `n` is thus the number of points before filtering, and the fraction that is kept typically decreases with the dimension of the manifold, so a tight box saves samples. `sample` returns tuples (or numbers for $d=1$), which `collect` converts to the arrays expected by `get_point`. On a one-dimensional manifold, the corners of the patches should be one-element vectors and not numbers.
 
 ``` julia
 using Surrogates: GEK, SobolSample, sample
 
 function chart_samples(M::AbstractManifold, A::AbstractAtlas, patch::ChartBoxPatch, n)
-    coordinates = sample(n, patch.lower, patch.upper, SobolSample())
-    return filter(a -> patch.bump(get_point(M, A, patch.i, collect(a))) > 0, coordinates)
+    point_parameters = sample(n, patch.lower, patch.upper, SobolSample())
+    return filter(a -> patch.bump(get_point(M, A, patch.i, collect(a))) > 0, point_parameters)
 end
+```
 
-# concentrated log-likelihood of the correlation scale, as maximized by Surrogates.jl
+**Comparing correlation scales.** This function scores a fitted surrogate, and a higher value is better. It replicates the concentrated log-likelihood described in [Kriging docstring](https://docs.sciml.ai/Surrogates/stable/surrogate/#Surrogates.Kriging)
+
+``` julia
 function gek_log_likelihood(s)
     s.sigma > 0 || return -Inf
     return -length(s.y) / 2 * log(s.sigma) - logdet(s.R_fact) / 2
 end
+```
 
+**Fitting a surrogate in one chart.** the integrand and its gradient are evaluated in a loop over the sampled parameters. The range of `scales` depends on the units of the chart parametrization. For other boxes, the range may need to be scaled differently. The parameter `theta` could also be omitted to let `GEK` fit one scale per coordinate, however that is more computationally expensive.
+
+``` julia
 function chart_gek(
-        M::AbstractManifold, A::AbstractAtlas, patch::ChartBoxPatch, coordinates, f, euclidean_gradient;
+        M::AbstractManifold, A::AbstractAtlas, patch::ChartBoxPatch, point_parameters::AbstractVector{<:NTuple}, f, euclidean_gradient;
         scales = exp10.(range(-1, 2.5; length = 36))
     )
     B = induced_basis(M, A, patch.i)
     values, gradients = Float64[], Float64[]
-    for a in coordinates
-        a_vec = collect(a)
+    for a in point_parameters
+        a_vec = collect(a) # change Tuple to `AbstractVector`
         p = get_point(M, A, patch.i, a_vec)
         X = riemannian_gradient(M, p, euclidean_gradient(p))
         push!(values, f(p))
         append!(gradients, local_metric(M, A, patch.i, a_vec) * get_coordinates(M, p, X, B))
     end
     y = vcat(values, gradients) # values first, then the partial derivatives grouped by point
-    fits = (GEK(coordinates, y, patch.lower, patch.upper; theta = fill(θ, length(patch.lower))) for θ in scales)
+    fits = (GEK(point_parameters, y, patch.lower, patch.upper; theta = fill(θ, length(patch.lower))) for θ in scales)
     return argmax(gek_log_likelihood, fits)
 end
+```
 
+**Blending the charts.** The result of `chart_gek` is an ordinary function of a point on the manifold, which can be passed to any integration method from this tutorial. The bumps do not have to sum to one because the function normalizes them, but at least one of them has to be positive at every point. The `iszero` check is necessary because a chart may be undefined where its bump vanishes. For example, the parameters of the pole $(-1,0,0)$ in the north chart are `NaN`.
+
+``` julia
 function blend_surrogates(M::AbstractManifold, A::AbstractAtlas, patches, surrogates)
     return function (p)
         bumps = map(patch -> patch.bump(p), patches)
@@ -197,7 +210,11 @@ function blend_surrogates(M::AbstractManifold, A::AbstractAtlas, patches, surrog
         return value / sum(bumps)
     end
 end
+```
 
+**Running the example.** Finally, we bring together all discussed parts to actually approximate the integral.
+
+``` julia
 sphere_patches = (north, south)
 fine_rule = sphere_quadrature(sphere, 160)
 samples = map(patch -> chart_samples(sphere, StereographicAtlas(), patch, 128), sphere_patches)
@@ -212,7 +229,7 @@ println("Difference between the GEK approximation and the exact value: ", integr
     Total number of samples: 200
     Difference between the GEK approximation and the exact value: -1.1171992566616495e-6
 
-Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with an error of about $10^{-6}$. Each surrogate uses the Gaussian correlation $\exp(-\theta\lVert a-a'\rVert^2)$ with one scale $\theta$ for all coordinates, because stereographic charts are conformal. Among the scales on a logarithmic grid, `chart_gek` picks the one with the largest likelihood of the observations. Every candidate requires a factorization of a dense matrix with $N(d+1)$ rows for $N$ points in the chart, so the grid has only 36 points. Without a given `theta`, `GEK` would instead search for one scale per coordinate from several random starting points. That search takes thousands of factorizations, and for the sphere it ends at nearly equal scales.
+Here 200 evaluations of $p_1^2$ and its gradient give the integral $4\pi/3$ with an error of about $10^{-6}$. Each surrogate uses the Gaussian correlation $\exp(-\theta\lVert a-a'\rVert^2)$ with one scale $\theta$ for all parameters, because stereographic charts are conformal. Among the scales on a logarithmic grid, `chart_gek` picks the one with the largest likelihood of the observations. Every candidate requires a factorization of a dense matrix with $N(d+1)$ rows for $N$ points in the chart, so the grid has only 36 points. Without a given `theta`, `GEK` would instead search for one scale per coordinate from several random starting points. That search takes thousands of factorizations, and for the sphere it ends at nearly equal scales.
 
 ### Convergence on the sphere
 
@@ -325,13 +342,13 @@ end
 figure
 ```
 
-![](integration_files/figure-commonmark/cell-13-output-1.png)
+![](integration_files/figure-commonmark/cell-17-output-1.png)
 
 Spherical t-designs work well, although they only work for the sphere, while other methods can be applied to a wide range of manifolds and manifolds with corners. Also note that the regularization of the GEK covariance matrix limits its accuracy: doubling the number of points does not reduce the error for the peak much below $10^{-6}$. Fitting the surrogates takes most of the computing time in this comparison.
 
 ### Chart constructions on other compact manifolds
 
-**Embedded torus.** A chart of the `DefaultTorusAtlas` is indexed by a pair of angle offsets $(\theta_0,\phi_0)$. It maps the local coordinates $a=(a_1,a_2)$ to the point with angle $\theta=\theta_0+a_1$ around the tube of radius $r$ and angle $\phi=\phi_0+a_2$ around the $z$-axis,
+**Embedded torus.** A chart of the `DefaultTorusAtlas` is indexed by a pair of angle offsets $(\theta_0,\phi_0)$. It maps the local parameters $a=(a_1,a_2)$ to the point with angle $\theta=\theta_0+a_1$ around the tube of radius $r$ and angle $\phi=\phi_0+a_2$ around the $z$-axis,
 
 ``` math
 \varphi_{(\theta_0,\phi_0)}^{-1}(a) = \bigl((R+r\cos\theta)\cos\phi,\ (R+r\cos\theta)\sin\phi,\ r\sin\theta\bigr).
@@ -346,7 +363,7 @@ b_{(\theta_0,\phi_0)}(p) = \beta\bigl(\theta(p)-\theta_0\bigr)\,\beta\bigl(\phi(
 \qquad \beta(t) = \eta(\cos t-\cos L),
 ```
 
-where $\theta(p)$ and $\phi(p)$ are the angles of $p$, so the arguments of $\beta$ are the local coordinates of $p$ returned by `get_parameters`. Since $\cos t>\cos L$ exactly when $t$ is within $L$ of a multiple of $2\pi$, the factor $\beta(\theta(p)-\theta_0)$ is positive precisely on the arc of half-width $L$ around $\theta_0$, and the same holds for $\phi$. The bump is therefore supported in the image of the box $B$. Because $\beta$ is $2\pi$-periodic, the bump does not depend on which representative of an angle is used, in particular not across the seam at $\pm\pi$, where the angles computed from $p$ jump by $2\pi$. Every angle is within $\pi/2<L$ of $0$ or of $-\pi$, so at every point one of the two $\theta$ factors and one of the two $\phi$ factors are positive, and the four bumps have a positive sum everywhere on the torus.
+where $\theta(p)$ and $\phi(p)$ are the angles of $p$, so the arguments of $\beta$ are the local parameters of $p$ returned by `get_parameters`. Since $\cos t>\cos L$ exactly when $t$ is within $L$ of a multiple of $2\pi$, the factor $\beta(\theta(p)-\theta_0)$ is positive precisely on the arc of half-width $L$ around $\theta_0$, and the same holds for $\phi$. The bump is therefore supported in the image of the box $B$. Because $\beta$ is $2\pi$-periodic, the bump does not depend on which representative of an angle is used, in particular not across the seam at $\pm\pi$, where the angles computed from $p$ jump by $2\pi$. Every angle is within $\pi/2<L$ of $0$ or of $-\pi$, so at every point one of the two $\theta$ factors and one of the two $\phi$ factors are positive, and the four bumps have a positive sum everywhere on the torus.
 
 In chart $(\theta_0,\phi_0)$, the metric is $\operatorname{diag}\bigl(r^2,(R+r\cos(\theta_0+a_1))^2\bigr)$, so the volume density is $r(R+r\cos(\theta_0+a_1))$. The exact area of the torus is $4\pi^2Rr$.
 
@@ -364,13 +381,15 @@ integrate(torus, _ -> 1, torus_rule), 4π^2 * torus.R * torus.r
 
     (118.43532800249237, 118.4352528130723)
 
-**Real Grassmannian.** A point of $\operatorname{Gr}(n,k)$ is represented by an $n\times k$ matrix $P$ with orthonormal columns, $P^\mathsf{T}P=I_k$, where $P$ and $PQ$ represent the same point for every orthogonal $k\times k$ matrix $Q$. For a set $i\subseteq\{1,\dots,n\}$ of row indices, let $P_i$ be the submatrix of $P$ consisting of the rows in $i$. The charts of the [`GrassmannAtlas`](@ref) are indexed by the $C=\binom{n}{k}$ sets $i$ of $k$ rows. Chart $i$ contains the points for which the $k\times k$ matrix $P_i$ is invertible. With $j=\{1,\dots,n\}\setminus i$ the remaining $n-k$ rows, the coordinates of such a point are the entries of the $(n-k)\times k$ matrix
+**Real Grassmannian.** A point of $\operatorname{Gr}(n,k)$ is represented by an $n\times k$ matrix $P$ with orthonormal columns, $P^\mathsf{T}P=I_k$, where $P$ and $PQ$ represent the same point for every orthogonal $k\times k$ matrix $Q$. The index of a chart of the [`GrassmannAtlas`](@ref) is not a single number but a set $i\subseteq\{1,\dots,n\}$ of $k$ row indices, so there are $C=\binom{n}{k}$ charts. The set $j=\{1,\dots,n\}\setminus i$ contains the remaining $n-k$ row indices. We write $P_i$ and $P_j$ for the submatrices of $P$ consisting of the rows in $i$ and in $j$. Chart $i$ contains the points for which the $k\times k$ matrix $P_i$ is invertible. The parameters of such a point are the entries of the $(n-k)\times k$ matrix
 
 ``` math
 Z = P_j P_i^{-1}.
 ```
 
-They do not depend on the representative, since $(PQ)_j(PQ)_i^{-1}=P_jQQ^{-1}P_i^{-1}$. In the other direction, the chart places $Z$ in the rows $j$ and the identity in the rows $i$, and orthonormalizes the columns.
+In terms of the subspace spanned by the columns of $P$, the set $i$ selects $k$ entries of a vector $x\in\mathbb R^n$ that can be chosen freely, and the entries in $j$ are then determined by $x_j=Zx_i$. For example, a point of $\operatorname{Gr}(3,1)$ is a line through the origin in $\mathbb R^3$. The chart $i=\{1\}$, with $j=\{2,3\}$, contains the lines on which $x_1$ is not identically zero and describes each of them by the two ratios $x_2/x_1$ and $x_3/x_1$.
+
+The parameters do not depend on the representative, since $(PQ)_j(PQ)_i^{-1}=P_jQQ^{-1}P_i^{-1}$. In the other direction, the chart places $Z$ in the rows $j$ and the identity in the rows $i$, and orthonormalizes the columns.
 
 *Bumps.* By the [Cauchy–Binet formula](https://en.wikipedia.org/wiki/Cauchy%E2%80%93Binet_formula), $1=\det(P^\mathsf{T}P)=\sum_i\det(P_i)^2$, where the sum runs over all $C$ sets of $k$ rows. We use the bumps $b_i(P)=\eta(C\det(P_i)^2-1/2)$. Since $\det((PQ)_i)=\det(P_i)\det(Q)$ and $\det(Q)=\pm1$, they do not depend on the representative either. At least one of the $C$ terms of the sum is at least $1/C$, and the corresponding bump is positive, so the bumps have a positive sum everywhere. Moreover, $b_i$ vanishes wherever $P_i$ is singular, so it is supported in chart $i$.
 
@@ -382,7 +401,7 @@ Z_{rs} = z_s = \frac{\det\bigl(P_i \text{ with its } s\text{th row replaced by }
 
 Up to sign, the numerator is the minor $\det(P_{i'})$ for the set of $k$ rows $i'$ obtained from $i$ by replacing its $s$th element with $r$. By Cauchy–Binet, $\det(P_{i'})^2\le 1$. On the support of $b_i$, we have $\det(P_i)^2>1/(2C)$, hence $|Z_{rs}|<\sqrt{2C}$. The box $[-\sqrt{2C},\sqrt{2C}]^{k(n-k)}$ thus contains the support of the bump in every chart.
 
-The volume density in these coordinates is $\det(I_k+Z^\mathsf{T}Z)^{-n/2}$. It is derived in the documentation of [`log_local_metric_density`](@ref log_local_metric_density(::Grassmann{ℝ}, ::GrassmannAtlas, ::AbstractVector, ::Any)) for the `GrassmannAtlas`, which `partition_of_unity_quadrature` calls. The example below uses $\operatorname{Gr}(3,1)$, the real projective plane, with $C=3$ charts. Its area is $2\pi$, half of the area of the round $S^2$ that covers it twice.
+The volume density in this chart is $\det(I_k+Z^\mathsf{T}Z)^{-n/2}$. It is derived in the documentation of [`log_local_metric_density`](@ref log_local_metric_density(::Grassmann{ℝ}, ::GrassmannAtlas, ::AbstractVector, ::Any)) for the `GrassmannAtlas`, which `partition_of_unity_quadrature` calls. The example below uses $\operatorname{Gr}(3,1)$, the real projective plane, with $C=3$ charts. Its area is $2\pi$, half of the area of the round $S^2$ that covers it twice.
 
 ``` julia
 grassmann = Grassmann(3, 1)
@@ -437,7 +456,7 @@ end
 println(simple_mc_integrate(Sphere(2), pdf_manifold; N = 1000000))
 ```
 
-    1.0009443685241872
+    0.9985503453781284
 
 The function `simple_mc_integrate`, defined in the previous section, is used to verify that the density integrates to 1 over the manifold.
 
@@ -499,8 +518,8 @@ println(simple_mc_integrate(Sphere(2), kde; N = 1000000))
 println(kde(rand(M)))
 ```
 
-    0.9995335849459245
-    0.080348575118922
+    1.0008218399304114
+    0.12310061027997947
 
 ## Technical notes
 
@@ -575,7 +594,7 @@ This tutorial is cached. It was last run on the following package versions.
       [d6f4376e] Markdown v1.11.0
     Info Packages marked with ⌃ have new versions available and may be upgradable.
 
-This tutorial was last rendered December 28, 2026, 14:48:17.
+This tutorial was last rendered December 28, 2026, 21:10:46.
 
 ```@raw html 
 </details> 
