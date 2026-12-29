@@ -26,6 +26,13 @@ function allocate_result(M::ProductManifold, f::typeof(get_point), a::ArrayParti
     return @invoke allocate_result(M, f, a::AbstractVector)
 end
 
+function get_point(M::ProductManifold, A::ProductAtlas, i::Tuple, a)
+    # componentwise instead of `get_point!`, to preserve immutable points
+    return ArrayPartition(
+        map(get_point, M.manifolds, A.atlases, i, _split_coordinates(M, a))
+    )
+end
+
 function get_coordinates(
         M::ProductManifold, p, X, B::InducedBasis{ℝ, Manifolds.TangentSpaceType, <:ProductAtlas}
     )
@@ -46,10 +53,8 @@ function get_vector(
         Xⁱ,
         B::InducedBasis{ℝ, Manifolds.TangentSpaceType, <:ProductAtlas},
     )
-    dims = map(manifold_dimension, M.manifolds)
-    @assert length(Xⁱ) == sum(dims)
-    dim_ranges = ManifoldsBase._get_dim_ranges(dims)
-    tXⁱ = map(dr -> (@inbounds view(Xⁱ, dr)), dim_ranges)
+    @assert length(Xⁱ) == manifold_dimension(M)
+    tXⁱ = _split_coordinates(M, Xⁱ)
     subbases = map((Mj, Aj, ij) -> induced_basis(Mj, Aj, ij), M.manifolds, B.A.atlases, B.i)
     ts = Manifolds.ziptuples(M.manifolds, submanifold_components(M, p), tXⁱ, subbases)
     return ArrayPartition(map((@inline t -> get_vector(t...)), ts))

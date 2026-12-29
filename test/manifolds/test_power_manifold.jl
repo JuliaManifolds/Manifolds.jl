@@ -14,6 +14,16 @@ function Manifolds.get_parameters!(M::AbstractManifold, a, ::TestExponentialAtla
     return get_coordinates!(M, a, i, log(M, i, p), DefaultOrthonormalBasis())
 end
 
+# chart of the plane that asks for a switch beyond a[1] = 0.5, for testing power atlases
+struct TestPowerSwitchAtlas <: Manifolds.AbstractAtlas{ℝ} end
+
+function Manifolds.check_chart_switch(::Euclidean, ::TestPowerSwitchAtlas, i, a)
+    return a[1] > 0.5
+end
+function Manifolds.get_point!(::Euclidean, p, ::TestPowerSwitchAtlas, i, a)
+    return copyto!(p, a)
+end
+
 @testset "Power manifold" begin
     Ms = Sphere(2)
     Mr = Rotations(3)
@@ -458,6 +468,57 @@ end
         p22 = [0.53 -0.72; -0.59 -0.68; -0.59 -0.07;;; -0.5 -0.24; 0.34 0.54; 0.79 -0.8]
         i_p = get_chart_index(M22, A, p22)
         @test get_chart_index(M22, A, i_p, fill(3.0, 8)) == Any[:south :north; :north :north]
+    end
+
+    @testset "Local operations in charts" begin
+        S = StereographicAtlas()
+        M_s = PowerManifold(Ms, 2, 2)
+        A_s = PowerAtlas(S)
+        i_s = [:north :south; :north :north]
+        j_s = [:south :south; :north :south]
+        a_s = collect(1:8) ./ 5
+        Xc = reverse(a_s)
+        Yc = a_s .- 0.3
+        g = zeros(8, 8)
+        Zc = zeros(8)
+        b = zeros(8)
+        for (k, rk) in enumerate((1:2, 3:4, 5:6, 7:8))
+            g[rk, rk] .= local_metric(Ms, S, i_s[k], a_s[rk])
+            Zc[rk] .= affine_connection(Ms, S, i_s[k], a_s[rk], Xc[rk], Yc[rk])
+            b[rk] .= i_s[k] == j_s[k] ? a_s[rk] : a_s[rk] / dot(a_s[rk], a_s[rk])
+        end
+        @test local_metric(M_s, A_s, i_s, a_s) ≈ g
+        @test inverse_local_metric(M_s, A_s, i_s, a_s) ≈ inv(g)
+        @test Manifolds.local_metric!(M_s, ones(8, 8), A_s, i_s, a_s) ≈ g
+        @test det_local_metric(M_s, A_s, i_s, a_s) ≈ det(g)
+        @test log_local_metric_density(M_s, A_s, i_s, a_s) ≈ logdet(g) / 2
+        @test inner(M_s, A_s, i_s, a_s, Xc, Yc) ≈ dot(Xc, g, Yc)
+        @test norm(M_s, A_s, i_s, a_s, Xc) ≈ sqrt(dot(Xc, g, Xc))
+        @test affine_connection(M_s, A_s, i_s, a_s, Xc, Yc) ≈ Zc
+        @test transition_map(M_s, A_s, i_s, j_s, a_s) ≈ b
+        y_s = similar(a_s)
+        @test transition_map!(M_s, y_s, A_s, i_s, j_s, a_s) === y_s
+        @test y_s ≈ b
+        h = 1.0e-6
+        db = (
+            transition_map(M_s, A_s, i_s, j_s, a_s + h * Xc) -
+                transition_map(M_s, A_s, i_s, j_s, a_s - h * Xc)
+        ) / (2h)
+        @test transition_map_diff(M_s, A_s, i_s, a_s, Xc, j_s) ≈ db
+        @test transition_map_diff!(M_s, y_s, A_s, i_s, a_s, Xc, j_s) === y_s
+        @test y_s ≈ db
+
+        # summing log densities avoids underflow of the full determinant
+        M_long = PowerManifold(Ms, 200)
+        @test log_local_metric_density(M_long, A_s, fill(:north, 200), fill(2.0, 400)) ≈
+            400 * log(2 / 9)
+
+        M_e = PowerManifold(Euclidean(2), 2)
+        A_sw = PowerAtlas(TestPowerSwitchAtlas())
+        @test !check_chart_switch(M_e, A_sw, [1, 1], zeros(4))
+        @test check_chart_switch(M_e, A_sw, [1, 1], [0.0, 0.0, 0.6, 0.0])
+        @test transition_map(M_e, A_sw, [1, 1], get_default_atlas(M_e), [[1.0, 2.0], [1.0, 2.0]], [0.1, 0.2, 0.3, 0.4]) ≈
+            [-0.9, -1.8, -0.7, -1.6]
     end
 
     @testset "Componentwise conversions" begin

@@ -26,6 +26,7 @@ end
     end
     if TEST_SET ∈ ["all", "integration"]
         include_test("test_atlases.jl")
+        include_test("test_integration.jl")
         include_test("approx_inverse_retraction.jl")
         # manifolds requiring ODE solvers
         include_test("manifolds/test_embedded_torus.jl")

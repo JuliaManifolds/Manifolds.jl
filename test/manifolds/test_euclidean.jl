@@ -124,6 +124,25 @@ end
         Y2 = similar(X)
         get_vector!(E, Y2, p, Y, B)
         @test Y2 == X
+        # mutable inputs are not aliased
+        @test get_coordinates(E, p, X, B) !== X
+        @test get_vector(E, p, X, B) !== X
+        # static inputs give static results
+        Es = Euclidean(2, 3)
+        Bs = induced_basis(Es, RetractionAtlas(), 0, ManifoldsBase.TangentSpaceType())
+        ps = @SMatrix zeros(2, 3)
+        Xs = SA[1.0 2.0 3.0; 4.0 5.0 6.0]
+        cs = SA[1.0, 4.0, 2.0, 5.0, 3.0, 6.0]
+        @test @inferred(get_coordinates(Es, ps, Xs, Bs)) === cs
+        @test @inferred(get_vector(Es, ps, cs, Bs)) === Xs
+        As = RetractionAtlas()
+        @test @inferred(transition_map_diff(Es, As, ps, cs, cs, Xs)) === cs
+        # charts are affine, so the connection vanishes
+        @test @inferred(affine_connection(Es, As, ps, cs, cs, cs)) === zero(cs)
+        @test affine_connection(E, As, p, p, X, X) == zeros(3)
+        Zc = ones(3)
+        @test affine_connection!(E, Zc, As, p, p, X, X) === Zc
+        @test Zc == zeros(3)
 
         # real manifold does not allow complex values
         @test_throws DomainError is_point(Ec, [:a, :b, :b]; error = :error)

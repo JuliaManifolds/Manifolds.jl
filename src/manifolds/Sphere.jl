@@ -792,7 +792,7 @@ function get_coordinates_induced_basis!(
         end
     else
         for i in 1:n
-            cX[i] = X[i + 1] / (-1 + p[1]) - X[1] * p[i + 1] / (-1 + p[1])^2
+            cX[i] = X[i + 1] / (1 - p[1]) + X[1] * p[i + 1] / (1 - p[1])^2
         end
     end
     return cX
@@ -815,6 +815,9 @@ function get_vector_induced_basis!(
     for j in 1:n
         X[1] -= 4 * a[j] * mult * cX[j]
     end
+    if B.i === :south
+        X[1] *= -1
+    end
     for i in 2:(n + 1)
         X[i] = 0
         for j in 1:n
@@ -823,9 +826,6 @@ function get_vector_induced_basis!(
             else
                 X[i] -= 4 * a[i - 1] * a[j] * mult * cX[j]
             end
-        end
-        if B.i === :south
-            X[i] *= -1
         end
     end
     return X
@@ -844,6 +844,9 @@ g_a = \frac{4}{(1 + \lVert a \rVert^2)^2} I.
 """
 function local_metric(M::Sphere{ℝ}, A::StereographicAtlas, i, a)
     return Diagonal(fill(4 / (1 + dot(a, a))^2, length(a)))
+end
+function inner(::Sphere{ℝ}, ::StereographicAtlas, i, a, Xc, Yc)
+    return 4 * dot(Xc, Yc) / (1 + dot(a, a))^2
 end
 function det_local_metric(M::Sphere{ℝ}, ::StereographicAtlas, i, a)
     return (4 / (1 + dot(a, a))^2)^manifold_dimension(M)
