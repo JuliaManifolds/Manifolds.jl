@@ -12,7 +12,7 @@ using Manifolds:
     PowerManifoldNestedReplacing
 
 using Manifolds: bundle_transport_tangent_direction, bundle_transport_tangent_to
-using Manifolds: PowerManifoldMultidimensional, _split_coordinates, _write
+using Manifolds: AbstractWeights, PowerManifoldMultidimensional, _split_coordinates, _write
 
 import Manifolds:
     adjoint_Jacobi_field,
@@ -23,6 +23,7 @@ import Manifolds:
     get_vector,
     get_vectors,
     jacobi_field,
+    mean,
     riemannian_gradient,
     _vector_transport_direction,
     _vector_transport_to

@@ -5,6 +5,7 @@ using DiffEqCallbacks
 using Test
 using Manifolds: TFVector
 using RecursiveArrayTools
+using StatsBase: pweights
 using BoundaryValueDiffEq
 using TensorOperations: @tensor
 using LinearAlgebra
@@ -157,4 +158,13 @@ using LinearAlgebra
 
     @test Manifolds.IntegratorTerminatorNearChartBoundary().check_chart_switch_kwargs ===
         NamedTuple()
+
+    @testset "projection and extrinsic mean" begin
+        @test project(M, p) ≈ p
+        @test project(M, p + 0.3 * Manifolds.normal_vector(M, p)) ≈ p
+        q = [Manifolds._torus_param(M, 0.6, -1.1)...]
+        m = mean(M, [p, q], pweights([0.5, 0.5]), ExtrinsicEstimation(EfficientEstimator()))
+        @test is_point(M, m; atol = 1.0e-9)
+        @test m ≈ [Manifolds._torus_param(M, 0.55, -1.15)...] atol = 0.01
+    end
 end

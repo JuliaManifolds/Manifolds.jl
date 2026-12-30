@@ -73,6 +73,12 @@ Return the dimension of the [`EmbeddedTorus`](@ref) `M` that is 2.
 """
 manifold_dimension(::EmbeddedTorus) = 2
 
+function Statistics.mean(
+        M::EmbeddedTorus, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
 representation_size(::EmbeddedTorus) = (3,)
 
 @doc raw"""
@@ -165,6 +171,20 @@ function _torus_param(M::EmbeddedTorus, θ, φ)
     sinθ, cosθ = sincos(θ)
     sinφ, cosφ = sincos(φ)
     return ((M.R + M.r * cosθ) * cosφ, (M.R + M.r * cosθ) * sinφ, M.r * sinθ)
+end
+
+@doc raw"""
+    project(M::EmbeddedTorus, p)
+
+Project the point `p` from ``ℝ^3`` to the closest point of the [`EmbeddedTorus`](@ref) `M`. It is
+not unique when `p` lies on the axis of the torus or on the circle in the middle of the tube.
+"""
+project(::EmbeddedTorus, ::Any)
+
+function project!(M::EmbeddedTorus, q, p)
+    θ = atan(p[3], hypot(p[1], p[2]) - M.R)
+    q .= _torus_param(M, θ, atan(p[2], p[1]))
+    return q
 end
 
 """

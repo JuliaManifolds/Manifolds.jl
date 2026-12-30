@@ -433,6 +433,7 @@ include("manifolds/VectorBundle.jl")
 
 # Features I: Extending Meta Manifolds
 include("statistics.jl")
+include("extrinsic_mean.jl")
 
 # Meta Manifolds II: Products
 include("manifolds/ProductManifold.jl")

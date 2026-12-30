@@ -214,6 +214,28 @@ Compute the Riemannian [`mean`](@ref mean(M::AbstractManifold, args...)) of `x` 
 """
 mean(::Grassmann, ::Any...)
 
+@doc raw"""
+    mean(
+        M::Grassmann,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x`, where a point `p` is embedded as the orthogonal projector
+``pp^{\mathrm{H}}`` on the subspace it represents. The result is spanned by the leading
+eigenvectors of the weighted mean of these projectors. It does not depend on the choice of
+representatives of points.
+"""
+mean(::Grassmann, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        ::Grassmann, y, x::AbstractVector{<:AbstractMatrix}, w::AbstractWeights, ::ExtrinsicMean;
+        kwargs...,
+    )
+    q, _ = _leading_eigenvectors(_sum_projectors(x, w), size(first(x), 2))
+    return copyto!(y, q)
+end
+
 function default_approximation_method(::Grassmann, ::typeof(mean))
     return GeodesicInterpolationWithinRadius(π / 4)
 end

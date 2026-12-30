@@ -113,6 +113,19 @@ function manifold_dimension(M::SphereSymmetricMatrices{𝔽}) where {𝔽}
     return div(n * (n + 1), 2) * real_dimension(𝔽) - (𝔽 === ℂ ? n : 0) - 1
 end
 
+function Statistics.mean(
+        ::SphereSymmetricMatrices, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> p / norm(p), x, w)
+end
+# The embedding is a sphere, which does not have an `EfficientEstimator`.
+function Statistics.mean!(
+        M::SphereSymmetricMatrices, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean;
+        kwargs...,
+    )
+    return project!(M, y, _arithmetic_mean(x, w))
+end
+
 @doc raw"""
     project(M::SphereSymmetricMatrices, p)
 

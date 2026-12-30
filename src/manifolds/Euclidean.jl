@@ -591,6 +591,17 @@ function Statistics.mean!(
     return y
 end
 
+function Statistics.mean(
+        ::Euclidean, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: Union{Number, SArray}}
+    return _projected_mean(identity, x, w)
+end
+function Statistics.mean!(
+        M::Euclidean, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    )
+    return mean!(M, y, x, w, EfficientEstimator())
+end
+
 function StatsBase.mean_and_var(
         ::Union{Euclidean{𝔽, TypeParameter{Tuple{}}}, Euclidean{𝔽, Tuple{}}},
         x::AbstractVector{<:Number};

@@ -71,6 +71,12 @@ Return the dimension of the parameter space of `M`.
 """
 manifold_dimension(M::ParametricSurface) = manifold_dimension(M.M_param)
 
+function Statistics.mean(
+        M::ParametricSurface, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
 """
     representation_size(M::ParametricSurface)
 

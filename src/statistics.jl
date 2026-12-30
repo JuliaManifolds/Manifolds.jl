@@ -1,5 +1,18 @@
 _unit_weights(n::Int) = StatsBase.UnitWeights{Float64}(n)
 
+"""
+    _match_point_type(::Type{P}, y)
+
+Convert the point `y`, allocated for a computation on points of type `P`, to type `P` when it is
+an `SArray` or an `Array` of them. Such points are allocated as mutable arrays.
+
+Points of other types are returned unchanged, since in general they can not be converted to `P`.
+For example, `P` is a `SubArray` for points in `eachcol(A)`, while `y` is an `Array`.
+"""
+_match_point_type(::Type, y) = y
+_match_point_type(::Type{P}, y) where {P <: SArray} = convert(P, y)
+_match_point_type(::Type{<:Array{P}}, y::Array) where {P <: SArray} = map(q -> convert(P, q), y)
+
 function Base.show(io::IO, method::GeodesicInterpolationWithinRadius)
     return print(io, "GeodesicInterpolationWithinRadius($(method.radius))")
 end
@@ -133,7 +146,7 @@ function Statistics.mean(
         kwargs...,
     )
     y = allocate_result(M, mean, x[1])
-    return mean!(M, y, x, method; kwargs...)
+    return _match_point_type(eltype(x), mean!(M, y, x, method; kwargs...))
 end
 function Statistics.mean(
         M::AbstractManifold,
@@ -143,7 +156,7 @@ function Statistics.mean(
         kwargs...,
     )
     y = allocate_result(M, mean, x[1])
-    return mean!(M, y, x, w, method; kwargs...)
+    return _match_point_type(eltype(x), mean!(M, y, x, w, method; kwargs...))
 end
 
 @doc raw"""
@@ -193,13 +206,13 @@ function Statistics.mean!(
             ),
         )
     end
-    copyto!(y, p0)
+    copyto!(M, y, p0)
     yold = allocate_result(M, mean, y)
     v = zero_vector(M, y)
-    vtmp = copy(v)
+    vtmp = zero_vector(M, y)
     α = w ./ cumsum(w)
     for _ in 1:stop_iter
-        copyto!(yold, y)
+        copyto!(M, yold, y)
         # Online weighted mean
         @inbounds inverse_retract!(M, v, yold, x[1], inverse_retraction)
         @inbounds for j in 2:n
@@ -260,7 +273,7 @@ function Statistics.mean!(
     @inbounds begin
         j = order[1]
         s = w[j]
-        copyto!(q, x[j])
+        copyto!(M, q, x[j])
     end
     v = zero_vector(M, q)
     ytmp = allocate_result(M, mean, q)
@@ -271,7 +284,7 @@ function Statistics.mean!(
         t = w[j] / s
         inverse_retract!(M, v, q, x[j], inverse_retraction)
         retract_fused!(M, ytmp, q, v, t, retraction)
-        copyto!(q, ytmp)
+        copyto!(M, q, ytmp)
     end
     return q
 end
@@ -336,19 +349,19 @@ function Statistics.mean!(
             ),
         )
     end
-    copyto!(q, p0)
+    copyto!(M, q, p0)
     yold = allocate_result(M, mean, q)
-    ytmp = copy(yold)
+    ytmp = allocate_result(M, mean, q)
     X = zero_vector(M, q)
     wv = convert(AbstractVector, w) ./ sum(w)
     for i in 1:stop_iter
         λ = 0.5 / i
-        copyto!(yold, q)
+        copyto!(M, yold, q)
         for j in 1:n
             @inbounds t = (2 * λ * wv[j]) / (1 + 2 * λ * wv[j])
             @inbounds inverse_retract!(M, X, q, x[j], inverse_retraction)
             retract_fused!(M, ytmp, q, X, t, retraction)
-            copyto!(q, ytmp)
+            copyto!(M, q, ytmp)
         end
         isapprox(M, q, yold; kwargs...) && break
     end
@@ -368,6 +381,11 @@ Estimate the Riemannian center of mass of `x` using
 [`ExtrinsicEstimation`](@extref `ManifoldsBase.ExtrinsicEstimation`), i.e. by computing the mean in the embedding and projecting
 the result back.
 
+`ExtrinsicEstimation(EfficientEstimator())` is a closed-form mean, which is usually much faster to
+compute than the Riemannian one and close to it when the points are close to each other. Some
+manifolds, for example quotient ones, use a different embedding than [`get_embedding`](@extref `ManifoldsBase.get_embedding-Tuple{AbstractManifold}`).
+It is described in the documentation of `mean` for these manifolds.
+
 See [`mean`](@ref mean(::AbstractManifold, ::AbstractVector, ::AbstractVector, ::GeodesicInterpolation))
 for a description of the remaining `kwargs`.
 """
@@ -381,6 +399,13 @@ function Statistics.mean!(
     embedded_y = mean(get_embedding(M, P), embedded_x, w, e.extrinsic_estimation; kwargs...)
     project!(M, y, embedded_y)
     return y
+end
+
+# Use the weighted methods, some of which avoid allocations.
+function Statistics.mean(
+        M::AbstractManifold, x::AbstractVector, e::ExtrinsicEstimation; kwargs...
+    )
+    return mean(M, x, _unit_weights(length(x)), e; kwargs...)
 end
 
 function default_approximation_method(::StopForwardingType, ::AbstractManifold, ::typeof(mean))
@@ -538,7 +563,7 @@ function Statistics.median(
         kwargs...,
     )
     y = allocate_result(M, median, x[1])
-    return median!(M, y, x, method; kwargs...)
+    return _match_point_type(eltype(x), median!(M, y, x, method; kwargs...))
 end
 function Statistics.median(
         M::AbstractManifold,
@@ -548,7 +573,7 @@ function Statistics.median(
         kwargs...,
     )
     y = allocate_result(M, median, x[1])
-    return median!(M, y, x, w, method; kwargs...)
+    return _match_point_type(eltype(x), median!(M, y, x, w, method; kwargs...))
 end
 
 @doc raw"""
@@ -597,19 +622,19 @@ function Statistics.median!(
             ),
         )
     end
-    copyto!(q, p0)
+    copyto!(M, q, p0)
     yold = allocate_result(M, median, q)
-    ytmp = copy(yold)
+    ytmp = allocate_result(M, median, q)
     v = zero_vector(M, q)
     wv = convert(AbstractVector, w) ./ sum(w)
     for i in 1:stop_iter
         λ = 0.5 / i
-        copyto!(yold, q)
+        copyto!(M, yold, q)
         for j in 1:n
             @inbounds t = min(λ * wv[j] / distance(M, q, x[j]), 1.0)
             @inbounds inverse_retract!(M, v, q, x[j], inverse_retraction)
             retract_fused!(M, ytmp, q, v, t, retraction)
-            copyto!(q, ytmp)
+            copyto!(M, q, ytmp)
         end
         isapprox(M, q, yold; kwargs...) && break
     end
@@ -649,9 +674,9 @@ function Statistics.median!(
             ),
         )
     end
-    copyto!(q, p0)
+    copyto!(M, q, p0)
     yold = allocate_result(M, median, q)
-    ytmp = copy(yold)
+    ytmp = allocate_result(M, median, q)
     d = zeros(n)
     v = zero_vector(M, q)
     wv = convert(AbstractVector, w) ./ sum(w)
@@ -660,13 +685,13 @@ function Statistics.median!(
         # compute new weights / exclude points xi=q
         d .= [di > 0 ? wi / di : zero(typeof(wi / di)) for (di, wi) in zip(d, w)]
         iszero(sum(d)) && break # no point with positive weight differs from the iterate
-        copyto!(yold, q)
+        copyto!(M, yold, q)
         zero_vector!(M, v, q)
         for j in 1:n
             @inbounds v .+= d[j] * inverse_retract(M, q, x[j], inverse_retraction)
         end
         retract_fused!(M, ytmp, q, v, α / sum(d), retraction)
-        copyto!(q, ytmp)
+        copyto!(M, q, ytmp)
         isapprox(M, q, yold; kwargs...) && break
     end
     return q
@@ -842,7 +867,8 @@ function StatsBase.mean_and_var(
     @inbounds begin
         j = order[1]
         s = w[j]
-        y = copy(x[j])
+        y = allocate_result(M, mean, x[j])
+        copyto!(M, y, x[j])
     end
     v = zero_vector(M, y)
     M₂ = zero(number_eltype(v))
@@ -855,13 +881,13 @@ function StatsBase.mean_and_var(
         inverse_retract!(M, v, y, x[j], inverse_retraction)
         retract_fused!(M, ytmp, y, v, t, retraction)
         d = norm(M, y, v)
-        copyto!(y, ytmp)
+        copyto!(M, y, ytmp)
         M₂ += t * s * d^2
         s = snew
     end
     c = StatsBase.varcorrection(w, corrected)
     σ² = c * M₂
-    return y, σ²
+    return _match_point_type(eltype(x), y), σ²
 end
 
 """
@@ -897,7 +923,7 @@ function StatsBase.mean_and_var(
     injectivity_radius(M, y) ≤ radius && return y, v
     for i in eachindex(x)
         @inbounds if distance(M, y, x[i]) ≥ radius
-            mean!(M, y, x, w, GradientDescentEstimation(); p0 = y, kwargs...)
+            y = mean(M, x, w, GradientDescentEstimation(); p0 = y, kwargs...)
             v = var(M, x, w, y; corrected = corrected)
             return y, v
         end

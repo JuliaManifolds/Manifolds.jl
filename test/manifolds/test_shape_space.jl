@@ -1,4 +1,4 @@
-using LinearAlgebra, Manifolds, ManifoldsBase, Random, Test
+using LinearAlgebra, Manifolds, ManifoldsBase, Random, StaticArrays, Test
 
 @testset "Kendall's shape spaces" begin
     # an orthonormal basis of the centred landmark vectors of a triangle
@@ -235,6 +235,19 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Test
             X3 = [0.0 0.0 0.0; 1.0 -0.5 -0.5; 0.0 0.0 0.0]
             Y3 = [0.0 0.375 -0.375; 0.625 -0.125 -0.5; 0.0 0.0 0.0]
             @test horizontal_component(M3, p3, X3) ≈ Y3
+        end
+
+        @testset "static arrays" begin
+            for M in (KendallsShapeSpace(2, 3), KendallsShapeSpace(3, 4))
+                n, k = representation_size(M)
+                rng = Xoshiro(3)
+                p1 = rand(rng, M)
+                p2 = exp(M, p1, 0.1 * rand(rng, M; vector_at = p1))
+                p1s, p2s = SMatrix{n, k}(p1), SMatrix{n, k}(p2)
+                X12 = log(M, p1, p2)
+                @test log(M, p1s, p2s) ≈ X12
+                @test exp(M, p1s, SMatrix{n, k}(X12)) ≈ exp(M, p1, X12)
+            end
         end
 
         Manifolds.Test.test_manifold(

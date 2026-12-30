@@ -271,6 +271,14 @@ function manifold_volume(M::Hyperrectangle)
     return vol
 end
 
+function Statistics.mean(
+        M::Hyperrectangle, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {S, P <: SArray{S}}
+    return _projected_mean(x, w) do p
+        return clamp.(p, SArray{S}(M.lb), SArray{S}(M.ub))
+    end
+end
+
 #
 # When Statistics / Statsbase.mean! is consistent with mean, we can pass this on to them as well
 function Statistics.mean!(

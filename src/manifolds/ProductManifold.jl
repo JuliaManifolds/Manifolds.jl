@@ -46,6 +46,28 @@ Return the volume of [`ProductManifold`](@extref `ManifoldsBase.ProductManifold`
 """
 manifold_volume(M::ProductManifold) = mapreduce(manifold_volume, *, M.manifolds)
 
+@doc raw"""
+    mean(
+        M::ProductManifold,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x` separately for each component.
+"""
+mean(::ProductManifold, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        M::ProductManifold, y, x::AbstractVector, w::AbstractWeights, e::ExtrinsicMean;
+        kwargs...,
+    )
+    map(M.manifolds, ntuple(identity, length(M.manifolds))) do N, i
+        xi = [submanifold_component(M, p, i) for p in x]
+        return mean!(N, submanifold_component(M, y, i), xi, w, e; kwargs...)
+    end
+    return y
+end
+
 """
     metric_signature(M::ProductManifold)
 

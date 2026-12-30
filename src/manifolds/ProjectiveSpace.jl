@@ -424,6 +424,28 @@ using [`GeodesicInterpolationWithinRadius`](@extref `ManifoldsBase.GeodesicInter
 """
 mean(::AbstractProjectiveSpace, ::Any...)
 
+@doc raw"""
+    mean(
+        M::AbstractProjectiveSpace,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x`, where a point `p`, written as a column, is embedded as the
+orthogonal projector ``pp^{\mathrm{H}}`` on the line it represents. The result is the leading
+eigenvector of the weighted mean of these projectors. It does not depend on the choice of
+representatives of points.
+"""
+mean(::AbstractProjectiveSpace, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        ::AbstractProjectiveSpace, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean;
+        kwargs...,
+    )
+    q, _ = _leading_eigenvectors(_sum_projectors(map(vec, x), w), 1)
+    return copyto!(y, q)
+end
+
 function default_approximation_method(::AbstractProjectiveSpace, ::typeof(mean))
     return GeodesicInterpolationWithinRadius(π / 4)
 end

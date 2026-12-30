@@ -173,6 +173,9 @@ end
 number_of_coordinates(::UnitaryMatrices{ℍ, TypeParameter{Tuple{1}}}, ::AbstractBasis{ℍ}) = 3
 
 project(::UnitaryMatrices{ℍ, TypeParameter{Tuple{1}}}, p) = sign(p)
+project(::UnitaryMatrices{ℍ, TypeParameter{Tuple{1}}}, p::AbstractMatrix) = p ./ norm(p)
+
+project!(::UnitaryMatrices{ℍ, TypeParameter{Tuple{1}}}, q, p) = (q .= p ./ norm(p))
 
 function project(::UnitaryMatrices{ℍ, TypeParameter{Tuple{1}}}, p, X)
     Y = conj(p) * X

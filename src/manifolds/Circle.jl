@@ -387,7 +387,9 @@ function Statistics.mean(::Circle{ℝ}, x::AbstractVector{<:Real}; kwargs...)
     return atan(1 / length(x) * sum(sin, x), 1 / length(x) * sum(cos, x))
 end
 function Statistics.mean(::Circle{ℝ}, x::AbstractVector{<:Real}, w::AbstractVector; kwargs...)
-    return atan(sum(w .* sin.(x)), sum(w .* cos.(x)))
+    _check_number_of_weights(x, w)
+    # a complex number accumulates both sums without allocations
+    return angle(sum(((xi, wi),) -> wi * cis(xi), zip(x, w)))
 end
 @doc raw"""
     mean(M::Circle{ℂ}, x::AbstractVector[, w::AbstractWeights])
@@ -422,6 +424,47 @@ function Statistics.mean(
         "The mean for $(x) on $(M) is not defined/unique, since the sum of the complex numbers is zero",
     )
     return s /= abs(s)
+end
+
+# The angular mean is the extrinsic one for the circle embedded in the plane.
+function Statistics.mean(
+        M::Circle{ℝ}, x::AbstractVector{<:Real}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    )
+    return mean(M, x, w)
+end
+function Statistics.mean!(
+        M::Circle{ℝ}, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    )
+    y .= mean(M, map(only, x), w)
+    return y
+end
+function Statistics.mean(
+        M::Circle{ℂ}, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: Union{Number, SArray}}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
+# The generic method works in place, so it does not support points represented by numbers.
+function Statistics.mean(
+        M::Circle, x::AbstractVector{<:Number}, w::AbstractWeights, ::GeodesicInterpolation;
+        shuffle_rng::Union{AbstractRNG, Nothing} = nothing, kwargs...,
+    )
+    _check_number_of_weights(x, w)
+    n = length(x)
+    order = shuffle_rng === nothing ? (1:n) : shuffle(shuffle_rng, 1:n)
+    q = float(x[order[1]])
+    s = w[order[1]]
+    for j in Iterators.drop(order, 1)
+        iszero(w[j]) && continue
+        s += w[j]
+        q = exp(M, q, (w[j] / s) * log(M, q, x[j]))
+    end
+    return q
+end
+function Statistics.mean(
+        M::Circle, x::AbstractVector{<:Number}, method::GeodesicInterpolation; kwargs...
+    )
+    return mean(M, x, _unit_weights(length(x)), method; kwargs...)
 end
 
 mid_point(M::Circle{ℝ}, p1, p2) = exp(M, p1, 0.5 * log(M, p1, p2))

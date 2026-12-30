@@ -343,6 +343,31 @@ Compute the Riemannian [`mean`](@ref mean(M::AbstractManifold, args...)) of `x` 
 """
 mean(::GeneralizedGrassmann, ::Any...)
 
+@doc raw"""
+    mean(
+        M::GeneralizedGrassmann,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x`. With the decomposition ``B = U^{\mathrm{H}}U`` of the matrix of
+the scalar product, a point `p` is embedded as the orthogonal projector
+``(Up)(Up)^{\mathrm{H}}``, as on [`Grassmann`](@ref). The result does not depend on the choice of
+representatives of points.
+"""
+mean(::GeneralizedGrassmann, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        M::GeneralizedGrassmann, y, x::AbstractVector{<:AbstractMatrix}, w::AbstractWeights,
+        ::ExtrinsicMean;
+        kwargs...,
+    )
+    # reduce to `Grassmann` by the change of variables p ↦ Up, where B = U^HU
+    U = cholesky(Hermitian(Matrix(M.B))).U
+    q, _ = _leading_eigenvectors(U * _sum_projectors(x, w) * U', size(first(x), 2))
+    return copyto!(y, U \ q)
+end
+
 function default_approximation_method(::GeneralizedGrassmann, ::typeof(mean))
     return GeodesicInterpolationWithinRadius(π / 4)
 end

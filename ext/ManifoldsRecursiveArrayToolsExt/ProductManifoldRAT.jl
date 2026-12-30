@@ -33,6 +33,26 @@ function get_point(M::ProductManifold, A::ProductAtlas, i::Tuple, a)
     )
 end
 
+function Manifolds._match_point_type(
+        ::Type{ArrayPartition{T, S}}, y::ArrayPartition
+    ) where {T, S <: Tuple}
+    parts = ntuple(i -> Manifolds._match_point_type(fieldtype(S, i), y.x[i]), Val(fieldcount(S)))
+    return ArrayPartition(parts...)
+end
+
+function mean(
+        M::ProductManifold, x::AbstractVector{<:ArrayPartition}, w::AbstractWeights,
+        e::Manifolds.ExtrinsicMean;
+        kwargs...,
+    )
+    # componentwise instead of `mean!`, to preserve immutable points
+    return ArrayPartition(
+        map(M.manifolds, ntuple(identity, length(M.manifolds))) do N, i
+            return mean(N, [submanifold_component(M, p, i) for p in x], w, e; kwargs...)
+        end...,
+    )
+end
+
 function get_coordinates(
         M::ProductManifold, p, X, B::InducedBasis{ℝ, Manifolds.TangentSpaceType, <:ProductAtlas}
     )

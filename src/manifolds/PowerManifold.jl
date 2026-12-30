@@ -94,6 +94,51 @@ function manifold_volume(M::PowerManifold)
 end
 
 @doc raw"""
+    mean(
+        M::AbstractPowerManifold,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x` separately for each component.
+"""
+mean(::AbstractPowerManifold, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        M::AbstractPowerManifold, y, x::AbstractVector, w::AbstractWeights, e::ExtrinsicMean;
+        kwargs...,
+    )
+    rep_size = representation_size(M.manifold)
+    for i in get_iterator(M)
+        xi = [_read(M, rep_size, p, i) for p in x]
+        mean!(M.manifold, _write(M, rep_size, y, i), xi, w, e; kwargs...)
+    end
+    return y
+end
+function Statistics.mean!(
+        M::PowerManifoldNestedReplacing, y, x::AbstractVector, w::AbstractWeights,
+        e::ExtrinsicMean;
+        kwargs...,
+    )
+    for i in get_iterator(M)
+        y[i...] = mean(M.manifold, [p[i...] for p in x], w, e; kwargs...)
+    end
+    return y
+end
+# Nested points with immutable components
+function Statistics.mean(
+        M::AbstractPowerManifold, x::AbstractVector{<:AbstractArray{<:SArray}},
+        w::AbstractWeights, e::ExtrinsicMean;
+        kwargs...,
+    )
+    y = similar(first(x))
+    for i in get_iterator(M)
+        y[i...] = mean(M.manifold, [p[i...] for p in x], w, e; kwargs...)
+    end
+    return y
+end
+
+@doc raw"""
     metric_signature(M::AbstractPowerManifold)
 
 Return the signature of the metric of the power manifold `M`, i.e. the signature of the
