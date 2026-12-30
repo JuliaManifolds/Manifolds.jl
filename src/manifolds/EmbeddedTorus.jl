@@ -7,7 +7,8 @@ x(θ, φ) = (R + r\cos θ)\cos φ \\
 y(θ, φ) = (R + r\cos θ)\sin φ \\
 z(θ, φ) = r\sin θ
 ```
-for θ, φ in $[-π, π)$. It is assumed that $R > r > 0$.
+for θ, φ in $[-π, π)$. It is assumed that $R > r > 0$. The metric is the restriction of the
+Euclidean metric to the surface.
 
 Alternative names include anchor ring, donut and doughnut.
 
@@ -41,15 +42,26 @@ function check_point(M::EmbeddedTorus, p; kwargs...)
 end
 
 @doc raw"""
-    check_vector(M::EmbeddedTorus, p, X; atol=eps(float(eltype(p))), kwargs...)
+    check_vector(
+        M::EmbeddedTorus, p, X::T;
+        atol::Real = sqrt(prod(representation_size(M))) * eps(real(float(number_eltype(T)))),
+        rtol::Real = sqrt(eps(real(float(number_eltype(T))))),
+        kwargs...,
+    ) where {T}
 
 Check whether `X` is a valid vector tangent to `p` on the [`EmbeddedTorus`](@ref) `M`.
 The method checks if the vector `X` is orthogonal to the vector normal to the torus,
-see [`normal_vector`](@ref). Absolute tolerance can be set using `atol`.
+see [`normal_vector`](@ref). The length of the normal part of `X` can be at most equal to
+the larger of `atol` and `rtol * norm(X)`.
 """
-function check_vector(M::EmbeddedTorus, p, X; atol::Real = eps(float(eltype(p))), kwargs...)
+function check_vector(
+        M::EmbeddedTorus, p, X::T;
+        atol::Real = sqrt(prod(representation_size(M))) * eps(real(float(number_eltype(T)))),
+        rtol::Real = sqrt(eps(real(float(number_eltype(T))))),
+        kwargs...,
+    ) where {T}
     dot_nX = dot(normal_vector(M, p), X)
-    if !isapprox(dot_nX, 0; atol = atol, kwargs...)
+    if !(abs(dot_nX) <= max(atol, rtol * norm(X)))
         return DomainError(dot_nX, "The vector $(X) is not tangent to $(p) from $(M).")
     end
     return nothing
@@ -58,6 +70,12 @@ end
 function get_embedding(::EmbeddedTorus)
     return Euclidean(3)
 end
+
+function ManifoldsBase.get_embedding_type(::EmbeddedTorus)
+    return ManifoldsBase.IsometricallyEmbeddedManifoldType()
+end
+
+metric(::EmbeddedTorus) = EuclideanMetric()
 
 """
     is_flat(::EmbeddedTorus)
@@ -72,6 +90,13 @@ is_flat(M::EmbeddedTorus) = false
 Return the dimension of the [`EmbeddedTorus`](@ref) `M` that is 2.
 """
 manifold_dimension(::EmbeddedTorus) = 2
+
+@doc raw"""
+    manifold_volume(M::EmbeddedTorus)
+
+Return the area of the [`EmbeddedTorus`](@ref) `M`, i.e. ``4π^2Rr``.
+"""
+manifold_volume(M::EmbeddedTorus) = (2 * M.R * π) * (2 * M.r * π)
 
 function Statistics.mean(
         M::EmbeddedTorus, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
@@ -157,14 +182,7 @@ end
 
 function _torus_theta_phi(M::EmbeddedTorus, p)
     φ = atan(p[2], p[1])
-    sinφ, cosφ = sincos(φ)
-    rsinθ = p[3]
-    if p[1]^2 > p[2]^2
-        rcosθ = p[1] / cosφ - M.R
-    else
-        rcosθ = p[2] / sinφ - M.R
-    end
-    return (atan(rsinθ, rcosθ), φ)
+    return (atan(p[3], hypot(p[1], p[2]) - M.R), φ)
 end
 
 function _torus_param(M::EmbeddedTorus, θ, φ)
@@ -207,7 +225,8 @@ function get_chart_index(::EmbeddedTorus, ::DefaultTorusAtlas, i, a)
 end
 
 function get_parameters!(M::EmbeddedTorus, x, ::DefaultTorusAtlas, i::NTuple{2}, p)
-    x .= _torus_theta_phi(M, p) .- i
+    # Differences of angles can be outside of the domain of the inverse chart
+    x .= rem2pi.(_torus_theta_phi(M, p) .- i, RoundNearest)
     return x
 end
 
@@ -244,4 +263,76 @@ function get_vector_induced_basis!(
     Y[2] = -M.r * sinθ * sinφ * dθ + (M.R + M.r * cosθ) * cosφ * dφ
     Y[3] = M.r * cosθ * dθ
     return Y
+end
+
+@doc raw"""
+    project(M::EmbeddedTorus, p)
+
+Project the point `p` from the embedding onto the [`EmbeddedTorus`](@ref) `M`. The result is the
+point of `M` closest to `p`,
+
+````math
+\operatorname{proj}(p) = c + r\frac{p - c}{\lVert p - c \rVert},
+````
+
+where ``c`` is the point closest to `p` on the circle of radius ``R`` in the plane ``z = 0`` with
+the center at the origin. When there are many closest points, that is for `p` on the ``z`` axis or
+on that circle, one of them is returned.
+"""
+project(::EmbeddedTorus, ::Any)
+
+function project!(M::EmbeddedTorus, q, p)
+    q .= _torus_param(M, _torus_theta_phi(M, p)...)
+    return q
+end
+
+@doc raw"""
+    project(M::EmbeddedTorus, p, X)
+
+Project the vector `X` from the embedding orthogonally onto the tangent space at `p` on the
+[`EmbeddedTorus`](@ref) `M`,
+
+````math
+\operatorname{proj}_{p}(X) = X - ⟨n, X⟩n,
+````
+
+where ``n`` is the [`normal_vector`](@ref) at `p`.
+"""
+project(::EmbeddedTorus, ::Any, ::Any)
+
+function project!(M::EmbeddedTorus, Y, p, X)
+    n = normal_vector(M, p)
+    Y .= X .- dot(n, X) .* n
+    return Y
+end
+
+@doc raw"""
+    rand(M::EmbeddedTorus; vector_at=nothing, σ::Real=1)
+
+When `vector_at` is `nothing`, return a random point on the [`EmbeddedTorus`](@ref) `M` from the
+distribution uniform with respect to the area. The density of the angle ``θ`` is then proportional
+to ``R + r\cos θ``, which is sampled by rejection.
+
+When `vector_at` is not `nothing`, return a random vector from the tangent space at `vector_at`. It is
+the projection of a vector from the embedding with independent normally distributed coordinates of
+mean zero and standard deviation `σ`.
+"""
+rand(::EmbeddedTorus; σ::Real = 1)
+
+function Random.rand!(
+        rng::AbstractRNG, M::EmbeddedTorus, pX;
+        vector_at = nothing, σ::Real = one(eltype(pX)),
+    )
+    T = float(eltype(pX))
+    if vector_at === nothing
+        random_angle() = 2 * convert(T, π) * rand(rng, T) - convert(T, π)
+        θ = random_angle()
+        while rand(rng, T) * (M.R + M.r) > M.R + M.r * cos(θ)
+            θ = random_angle()
+        end
+        pX .= _torus_param(M, θ, random_angle())
+    else
+        project!(M, pX, vector_at, σ .* randn(rng, T, representation_size(M)))
+    end
+    return pX
 end

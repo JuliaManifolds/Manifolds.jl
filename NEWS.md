@@ -5,7 +5,7 @@ All notable changes to `Manifolds.jl` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.11.41] unreleased
+## [0.11.42] unreleased
 
 ### Added
 
@@ -25,6 +25,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `mean_and_var` and `mean_and_std` with `GeodesicInterpolation` and `GeodesicInterpolationWithinRadius`, which is the default on `Sphere`, work for points represented by `SArray`s.
 * `mean` and `median` on `PowerManifold` with `NestedPowerRepresentation` no longer stop too early with `GradientDescentEstimation`, `CyclicProximalPointEstimation` and `WeiszfeldEstimation`, and `mean` with `GradientDescentEstimation` no longer modifies the data.
 * `log`, `exp` and other functions that use `horizontal_component` on `KendallsShapeSpace` work for static arrays.
+
+## [0.11.41] 2026-12-30
+
+### Added
+
+* `project` and `rand` for points and tangent vectors of `EmbeddedTorus`. Random points are uniformly distributed with respect to the area.
+* `manifold_volume` for `EmbeddedTorus`.
+
+### Changed
+
+* `check_vector` of `EmbeddedTorus` now has a more loose tolerance relative to the norm of the vector, like the one of `Sphere`.
+
+### Fixed
+
+* `EmbeddedTorus` is declared as isometrically embedded in `Euclidean(3)`, so `inner`, `norm`, `zero_vector` and other functions of the embedding work for points and tangent vectors.
+* `get_parameters` of `EmbeddedTorus` returns angles between ``-π`` and ``π`` in every chart of the `DefaultTorusAtlas`, so it is the inverse of `get_point`. Previously the result could differ by ``2π``.
 
 ## [0.11.40] 2026-12-29
 
