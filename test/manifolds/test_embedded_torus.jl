@@ -5,6 +5,7 @@ using DiffEqCallbacks
 using Test
 using Manifolds: TFVector
 using RecursiveArrayTools
+using StaticArrays
 using StatsBase: pweights
 using BoundaryValueDiffEq
 using TensorOperations: @tensor
@@ -236,8 +237,15 @@ using Random
         @test project(M, p) ≈ p
         @test project(M, p + 0.3 * Manifolds.normal_vector(M, p)) ≈ p
         q = [Manifolds._torus_param(M, 0.6, -1.1)...]
-        m = mean(M, [p, q], pweights([0.5, 0.5]), ExtrinsicEstimation(EfficientEstimator()))
+        w = pweights([0.5, 0.5])
+        m = mean(M, [p, q], w, ExtrinsicEstimation(EfficientEstimator()))
         @test is_point(M, m; atol = 1.0e-9)
         @test m ≈ [Manifolds._torus_param(M, 0.55, -1.15)...] atol = 0.01
+        # static points
+        ms = @inferred mean(
+            M, [SVector{3}(p), SVector{3}(q)], w, ExtrinsicEstimation(EfficientEstimator())
+        )
+        @test ms isa SVector{3, Float64}
+        @test ms ≈ m
     end
 end

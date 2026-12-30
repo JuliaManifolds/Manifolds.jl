@@ -874,6 +874,7 @@ end
                     Grassmann(4, 2) => SMatrix{4, 2, Float64, 8},
                     Flag(4, 1, 3) => SMatrix{4, 3, Float64, 12},
                     KendallsPreShapeSpace(2, 3) => SMatrix{2, 3, Float64, 6},
+                    SphereSymmetricMatrices(2) => SMatrix{2, 2, Float64, 4},
                     KendallsShapeSpace(2, 4) => SMatrix{2, 4, Float64, 8},
                     Hyperrectangle([-9.0, -9.0], [9.0, 9.0]) => SVector{2, Float64},
                     Euclidean(3) => SVector{3, Float64}, Torus(2) => SVector{2, Float64},
