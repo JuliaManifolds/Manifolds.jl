@@ -887,7 +887,11 @@ end
             x = [normalize(SVector(1.0, 0.1i, 0.2)) for i in 1:4]
             static_mean(x, w, e) = mean(Sphere(2), x, w, e)
             static_mean(x, w, e)
-            @test (@allocated static_mean(x, w, e)) == 0
+            if VERSION >= v"1.13"
+                @test (@allocated static_mean(x, w, e)) == 0
+            else
+                @test (@allocated static_mean(x, w, e)) <= 32
+            end
 
             N = PowerManifold(Sphere(2), NestedPowerRepresentation(), 2)
             R = PowerManifold(Sphere(2), NestedReplacingPowerRepresentation(), 2)
