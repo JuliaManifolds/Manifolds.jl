@@ -8,6 +8,7 @@ using RecursiveArrayTools
 using BoundaryValueDiffEq
 using TensorOperations: @tensor
 using LinearAlgebra
+using Random
 
 @testset "Torus in ℝ³" begin
     M = Manifolds.EmbeddedTorus(3, 2)
@@ -60,6 +61,78 @@ using LinearAlgebra
     @test einstein_tensor(M, A, i_p0x, p0x) ≈ einstein_tensor_ref
     @test det_local_metric(M, A, i_p0x, p0x) ≈ det(local_metric(M, A, i_p0x, p0x))
     @test log_local_metric_density(M, A, i_p0x, p0x) ≈ log(sqrt(abs(det(local_metric(M, A, i_p0x, p0x)))))
+
+    q = [Manifolds._torus_param(M, 3.0, 3.1)...]
+    X_q = get_vector(M, q, X_p0x, induced_basis(M, A, Manifolds.get_chart_index(M, A, q)))
+    n = Manifolds.normal_vector(M, p)
+    Manifolds.Test.test_manifold(
+        M,
+        Dict(
+            :Functions => [
+                copy, embed, get_embedding, inner, is_default_metric, is_flat, is_point, is_vector,
+                manifold_dimension, manifold_volume, norm, project, rand, representation_size,
+                zero_vector,
+            ],
+            :Points => [p, q], :Vectors => [X, X_q], :SecondVector => Y,
+            :EmbeddedPoints => [p + 0.5 * n],
+            :EmbeddedVectors => [X + 0.5 * n],
+            :InvalidPoints => [[0.0, 0.0, 0.0]],
+            :InvalidVectors => [n],
+            :Rng => Xoshiro(42),
+            :TestRandScaling => true,
+        ),
+        # Expectations
+        Dict(
+            :atol => 1.0e-11,
+            get_embedding => Euclidean(3),
+            inner => inner(M, A, (0, 0), p0x, X_p0x, Y_p0x),
+            is_default_metric => EuclideanMetric(),
+            is_flat => false,
+            manifold_dimension => 2,
+            manifold_volume => 24 * π^2,
+            norm => norm(X),
+            (project, :Point) => p,
+            (project, :Vector) => X,
+            representation_size => (3,),
+        ),
+    )
+
+    @testset "Volume" begin
+        # the volume density depends only on the first parameter
+        θs = range(-π, π; length = 33)[1:(end - 1)]
+        densities = [sqrt(det_local_metric(M, A, (0.0, 0.0), [θ, 0.0])) for θ in θs]
+        @test manifold_volume(M) ≈ (2 * π)^2 * sum(densities) / length(densities)
+        @test manifold_volume(Manifolds.EmbeddedTorus(3.0f0, 1.0f0)) isa Float32
+    end
+
+    @testset "Projection of points without a unique closest point" begin
+        # the z axis and the circle in the middle of the tube
+        for q_e in ([0.0, 0.0, 0.0], [0.0, 0.0, 1.5], [3.0, 0.0, 0.0])
+            @test is_point(M, project(M, q_e))
+        end
+        @test norm(project(M, [0.0, 0.0, 1.5]) - [0.0, 0.0, 1.5]) ≈ hypot(3, 1.5) - 2
+    end
+
+    @testset "Random points and vectors" begin
+        rng = Xoshiro(42)
+        # the outer half of the surface has a larger area
+        outer = count(p_r -> hypot(p_r[1], p_r[2]) > M.R, rand(rng, M, 10_000)) / 10_000
+        @test outer ≈ 1 / 2 + M.r / (π * M.R) atol = 0.02
+        # vectors of any length are tangent with the default tolerance
+        for σ in (1.0e-3, 1.0, 1.0e3), _ in 1:100
+            p_r = rand(rng, M)
+            @test is_vector(M, p_r, rand(rng, M; vector_at = p_r, σ))
+        end
+        X_t = rand(rng, M; vector_at = p)
+        @test !is_vector(M, p, X_t + 1.0e-6 * n)
+        @test eltype(rand!(rng, Manifolds.EmbeddedTorus(3.0f0, 1.0f0), zeros(Float32, 3))) === Float32
+    end
+
+    @testset "Parameters stay in the domain of the chart" begin
+        for i in ((3.0, -3.0), (-3.0, 3.0), (0.0, 0.0)), a in ([1.0, -1.0], [-1.0, 1.0], [3.0, -3.0])
+            @test get_parameters(M, A, i, get_point(M, A, i, a)) ≈ a
+        end
+    end
 
     @testset "generic, default implementation" begin
         Z = similar(X)
