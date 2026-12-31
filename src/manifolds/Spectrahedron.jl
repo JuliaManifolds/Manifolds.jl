@@ -157,6 +157,30 @@ function manifold_dimension(M::Spectrahedron)
     return N * K - 1 - div(K * (K - 1), 2)
 end
 
+@doc raw"""
+    mean(
+        M::Spectrahedron,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x`, where a point `q` is embedded as the matrix
+``qq^{\mathrm{T}}``. The weighted mean of these matrices is approximated by a matrix of rank ``k``
+given by its leading eigenvectors and scaled to trace one. The result does not depend on the
+choice of representatives of points.
+"""
+mean(::Spectrahedron, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        ::Spectrahedron, y, x::AbstractVector{<:AbstractMatrix}, w::AbstractWeights,
+        ::ExtrinsicMean;
+        kwargs...,
+    )
+    q, λ = _leading_eigenvectors(_sum_projectors(x, w), size(first(x), 2))
+    q .*= sqrt.(max.(transpose(λ), 0))
+    return copyto!(y, q ./ norm(q))
+end
+
 """
     project(M::Spectrahedron, q)
 

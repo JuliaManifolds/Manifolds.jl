@@ -5,6 +5,27 @@ All notable changes to `Manifolds.jl` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.42] 2026-12-31
+
+### Added
+
+* `mean` with `ExtrinsicEstimation(EfficientEstimator())` is now available on `Circle(ℝ)`, `EmbeddedTorus`, `Euclidean`, `Flag`, `GeneralizedGrassmann`, `Grassmann`, `KendallsPreShapeSpace`, `KendallsShapeSpace` (landmarks in one and two dimensions), `SphereSymmetricMatrices` and on product and power manifolds.
+* `mean` with `ExtrinsicEstimation(EfficientEstimator())` does not allocate for points represented by `SArray`s on many manifolds, such as `Sphere`.
+* `mean` with `GeodesicInterpolation` on `Circle` works for complex numbers and returns a number instead of a 0-dimensional array.
+* `project` onto `EmbeddedTorus`, and onto `Stiefel(n, 1, ℍ)` and `UnitaryMatrices(1, ℍ)` for points represented by matrices.
+
+### Changed
+
+* `mean`, `median`, `mean_and_var` and `mean_and_std` return points of the same type when they are represented by `SArray`s, also as components of nested power and product manifolds. Previously they were usually `MArray`s.
+* The weighted `mean` on `Circle(ℝ)` does not allocate and throws a `DimensionMismatch` when the number of weights is wrong.
+
+### Fixed
+
+* `mean` with `ExtrinsicEstimation(EfficientEstimator())` on `AbstractProjectiveSpace` and `Spectrahedron` no longer depends on the choice of representatives of points.
+* `mean_and_var` and `mean_and_std` with `GeodesicInterpolation` and `GeodesicInterpolationWithinRadius`, which is the default on `Sphere`, work for points represented by `SArray`s.
+* `mean` and `median` on `PowerManifold` with `NestedPowerRepresentation` no longer stop too early with `GradientDescentEstimation`, `CyclicProximalPointEstimation` and `WeiszfeldEstimation`, and `mean` with `GradientDescentEstimation` no longer modifies the data.
+* `log`, `exp` and other functions that use `horizontal_component` on `KendallsShapeSpace` work for static arrays.
+
 ## [0.11.41] 2026-12-30
 
 ### Added

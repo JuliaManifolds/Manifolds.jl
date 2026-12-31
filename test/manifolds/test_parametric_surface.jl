@@ -2,6 +2,8 @@ using Manifolds
 using Test
 using ForwardDiff
 using RecursiveArrayTools
+using StatsBase: pweights
+using StaticArrays
 
 @testset "Parametric surface" begin
     R, r = 3.0, 2.0
@@ -28,6 +30,17 @@ using RecursiveArrayTools
     Y_parameters = [0.3, -0.5]
     A = Manifolds.DefaultTorusAtlas()
     J = zeros(3, 2)
+
+    @testset "extrinsic mean" begin
+        q = [Manifolds._torus_param(M_torus, 0.6, -1.1)...]
+        e = ExtrinsicEstimation(EfficientEstimator())
+        m = mean(M, [p, q], pweights([0.5, 0.5]), e)
+        @test is_point(M, m; atol = 1.0e-9)
+        @test m ≈ project(M, (p + q) / 2)
+        ms = mean(M, [SVector{3}(p), SVector{3}(q)], pweights([0.5, 0.5]), e)
+        @test ms isa SVector{3, Float64}
+        @test ms ≈ m
+    end
     M.jacobian_f!(J, parameters)
     X = J * X_parameters
     Y = J * Y_parameters

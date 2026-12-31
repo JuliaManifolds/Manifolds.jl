@@ -409,6 +409,33 @@ function power_dimensions(::EssentialManifold)
 end
 
 @doc raw"""
+    mean(
+        M::EssentialManifold,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Throw an `ArgumentError`, since the extrinsic mean is not implemented on the
+[`EssentialManifold`](@ref). It is a quotient of a power manifold, so components of points can not
+be averaged separately. Use for example [`GeodesicInterpolation`](@extref `ManifoldsBase.GeodesicInterpolation`)
+instead.
+"""
+mean(::EssentialManifold, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        M::EssentialManifold, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    )
+    return _no_extrinsic_mean(M)
+end
+function Statistics.mean(
+        M::EssentialManifold, x::AbstractVector{<:AbstractArray{<:SArray}}, w::AbstractWeights,
+        ::ExtrinsicMean;
+        kwargs...,
+    )
+    return _no_extrinsic_mean(M)
+end
+
+@doc raw"""
     project(M::EssentialManifold, p, X)
 
 Project the matrix `X` onto the tangent space

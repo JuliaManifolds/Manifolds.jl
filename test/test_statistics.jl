@@ -1,5 +1,6 @@
 using StatsBase: AbstractWeights, pweights, SimpleCovariance
-using Distributions, RecursiveArrayTools
+using Distributions, RecursiveArrayTools, StaticArrays
+using Quaternions: Quaternion
 using Manifolds, ManifoldsBase, Test, Random, LinearAlgebra
 import ManifoldsBase:
     check_point,
@@ -788,6 +789,240 @@ end
         m = normalize(mean(reduce(hcat, x), w; dims = 2)[:, 1])
         mg = mean(S, x, w, ExtrinsicEstimation(EfficientEstimator()))
         @test isapprox(S, m, mg)
+    end
+
+    @testset "Closed-form extrinsic means" begin
+        rng = MersenneTwister(47)
+        e = ExtrinsicEstimation(EfficientEstimator())
+        w = pweights([0.1, 0.4, 0.2, 0.3])
+        B = [2.0 0.3 0.1; 0.3 1.0 0.2; 0.1 0.2 1.5]
+
+        # points close to each other
+        function close_points(M, p)
+            return [retract(M, p, 0.05 * rand(rng, M; vector_at = p)) for _ in w]
+        end
+        # weighted sum of squared distances to `q`
+        cost(M, x, q) = sum(w[i] * distance(M, x[i], q)^2 for i in eachindex(w))
+
+        @testset "$M" for M in [
+                Sphere(2), Sphere(2; parameter = :field), Sphere(1, ℂ), ArraySphere(2, 2),
+                KendallsPreShapeSpace(2, 3), SphereSymmetricMatrices(2),
+                ProjectiveSpace(2), ProjectiveSpace(2, ℂ), ProjectiveSpace(1, ℍ),
+                ArrayProjectiveSpace(2, 2),
+                Grassmann(4, 2), Grassmann(3, 2, ℂ), GeneralizedGrassmann(3, 2, B),
+                Rotations(3), UnitaryMatrices(2), Stiefel(3, 2), Hyperrectangle([-9.0, -9.0], [9.0, 9.0]),
+                Flag(4, 1, 3), KendallsShapeSpace(1, 4), KendallsShapeSpace(2, 4),
+                Euclidean(3), Torus(2), Oblique(3, 2), PowerManifold(Sphere(2), 2),
+                PowerManifold(Grassmann(3, 1), NestedPowerRepresentation(), 2),
+                ProductManifold(Sphere(2), ProjectiveSpace(2)),
+            ]
+            p = rand(rng, M)
+            x = close_points(M, p)
+            q = mean(M, x, w, e)
+            @test is_point(M, q; atol = 1.0e-9)
+            @test typeof(q) === typeof(first(x))
+            # weights do not have to be normalized
+            @test isapprox(M, q, mean(M, x, pweights(5 .* w), e); atol = 1.0e-7)
+            q2 = allocate(p)
+            @test mean!(M, q2, x, w, e) === q2
+            @test isapprox(M, q, q2; atol = 1.0e-7)
+            @test isapprox(M, mean(M, x, e), mean(M, x, pweights(ones(4)), e); atol = 1.0e-7)
+            # the result is close to the minimizer
+            M isa Flag || @test cost(M, x, q) < 1.01 * cost(M, x, mean(M, x, w, GeodesicInterpolation()))
+            @test_throws DimensionMismatch mean(M, x, pweights(w[1:2]), e)
+        end
+
+        @testset "Independence of representatives" begin
+            for (M, act) in [
+                    ProjectiveSpace(2) => (p, i) -> (-1)^i * p,
+                    ProjectiveSpace(2, ℂ) => (p, i) -> p * cis(i),
+                    ProjectiveSpace(1, ℍ) => (p, i) -> p * sign(Quaternion(1.0, i, 2, 3)),
+                    Grassmann(4, 2) => (p, i) -> p * [cos(i) -sin(i); sin(i) cos(i)],
+                    GeneralizedGrassmann(3, 2, B) => (p, i) -> p * [cos(i) sin(i); sin(i) -cos(i)],
+                    Flag(4, 1, 3) => (p, i) -> p * [(-1)^i 0 0; 0 cos(i) sin(i); 0 sin(i) -cos(i)],
+                    KendallsShapeSpace(2, 4) => (p, i) -> [cos(i) -sin(i); sin(i) cos(i)] * p,
+                ]
+                x = close_points(M, rand(rng, M))
+                q = mean(M, x, w, e)
+                r = mean(M, [act(p, i) for (i, p) in enumerate(x)], w, e)
+                if M isa Flag
+                    @test q[:, 1] * q[:, 1]' ≈ r[:, 1] * r[:, 1]'
+                    @test q * q' ≈ r * r'
+                else
+                    @test isapprox(M, q, r; atol = 1.0e-7)
+                end
+            end
+            for k in 1:2
+                M = Spectrahedron(4, k)
+                p = rand(rng, M)
+                x = [project(M, p + 0.05 * randn(rng, 4, k)) for _ in w]
+                q = mean(M, x, w, e)
+                @test is_point(M, q)
+                R = k == 1 ? [-1.0;;] : [0.0 1.0; -1.0 0.0]
+                r = mean(M, [isodd(i) ? x[i] : x[i] * R for i in eachindex(x)], w, e)
+                @test q * q' ≈ r * r'
+                A = sum(w .* [p * p' for p in x])
+                @test norm(q * q' - A) < 0.1
+                @test mean(M, [p, p * R], pweights([0.5, 0.5]), e) |> (q -> q * q') ≈ p * p'
+            end
+        end
+
+        @testset "Static arrays" begin
+            for (M, P) in [
+                    Sphere(2) => SVector{3, Float64}, Rotations(3) => SMatrix{3, 3, Float64, 9},
+                    ProjectiveSpace(2) => SVector{3, Float64},
+                    Grassmann(4, 2) => SMatrix{4, 2, Float64, 8},
+                    Flag(4, 1, 3) => SMatrix{4, 3, Float64, 12},
+                    KendallsPreShapeSpace(2, 3) => SMatrix{2, 3, Float64, 6},
+                    SphereSymmetricMatrices(2) => SMatrix{2, 2, Float64, 4},
+                    KendallsShapeSpace(2, 4) => SMatrix{2, 4, Float64, 8},
+                    Hyperrectangle([-9.0, -9.0], [9.0, 9.0]) => SVector{2, Float64},
+                    Euclidean(3) => SVector{3, Float64}, Torus(2) => SVector{2, Float64},
+                    PowerManifold(Sphere(2), 2) => SMatrix{3, 2, Float64, 6},
+                ]
+                x = close_points(M, rand(rng, M))
+                q = @inferred mean(M, map(P, x), w, e)
+                @test q isa P
+                @test isapprox(M, q, mean(M, x, w, e); atol = 1.0e-7)
+            end
+            x = [normalize(SVector(1.0, 0.1i, 0.2)) for i in 1:4]
+            static_mean(x, w, e) = mean(Sphere(2), x, w, e)
+            static_mean(x, w, e)
+            if VERSION >= v"1.13"
+                @test (@allocated static_mean(x, w, e)) == 0
+            else
+                @test (@allocated static_mean(x, w, e)) <= 32
+            end
+
+            N = PowerManifold(Sphere(2), NestedPowerRepresentation(), 2)
+            R = PowerManifold(Sphere(2), NestedReplacingPowerRepresentation(), 2)
+            y = [[p, -p] for p in x]
+            q = mean(Sphere(2), x, w, e)
+            for M in (N, R)
+                @test mean(M, y, w, e) isa Vector{SVector{3, Float64}}
+                @test mean(M, y, w, e) ≈ [q, -q]
+            end
+            @test mean!(R, similar(y[1]), y, w, e) ≈ [q, -q]
+            M = ProductManifold(Sphere(2), Circle())
+            r = mean(M, [ArrayPartition(p, 0.5) for p in x], w, e)
+            @test r isa ArrayPartition{Float64, Tuple{SVector{3, Float64}, Float64}}
+            @test r.x[1] ≈ q
+            @test r.x[2] ≈ 0.5
+        end
+
+        @testset "Views" begin
+            A = [1.0 0.0; 0.0 1.0; 0.0 0.0]
+            for M in (Sphere(2), ProjectiveSpace(2))
+                q = mean(M, eachcol(A), pweights([0.3, 0.7]), e)
+                @test q isa Vector{Float64}
+                @test isapprox(M, q, mean(M, [A[:, 1], A[:, 2]], pweights([0.3, 0.7]), e))
+            end
+        end
+
+        @testset "Numbers and circles" begin
+            @test mean(Circle(), [3.0, -3.0], pweights([0.5, 0.5]), e) ≈ π
+            @test mean(Circle(), [0.1, 0.4], pweights([1.0, 2.0]), e) == mean(Circle(), [0.1, 0.4], [1.0, 2.0])
+            @test mean!(Circle(), fill(0.0), [0.1, 0.3], pweights([0.5, 0.5]), e) ≈ fill(0.2)
+            @test mean(Circle(ℂ), [cis(0.1), cis(0.3)], pweights([0.5, 0.5]), e) ≈ cis(0.2)
+            @test_throws DimensionMismatch mean(Circle(), [0.1, 0.4], [1.0])
+
+            g = GeodesicInterpolation()
+            @test (@inferred mean(Circle(), [3.0, -3.0, 0.0], pweights([0.25, 0.75, 0.0]), g)) ≈ -3 - (2π - 6) / 4
+            @test mean(Circle(ℂ), cis.([3.0, -3.0]), pweights([0.25, 0.75]), g) ≈ cis(-3 - (2π - 6) / 4)
+            @test mean(Circle(), [0.1, 0.4, 0.7], g) ≈ 0.4
+            @test mean(Circle(), [0.1, 0.4, 0.7], g; shuffle_rng = MersenneTwister(1)) ≈ 0.4
+            @test_throws DimensionMismatch mean(Circle(), [0.1, 0.4], pweights([1.0]), g)
+        end
+
+        @testset "Quaternions" begin
+            a, b = sign(Quaternion(1.0, 0.1, 0.0, 0.2)), sign(Quaternion(1.0, 0.0, 0.3, 0.1))
+            c = sign(a + b)
+            for M in (UnitaryMatrices(1, ℍ), Stiefel(1, 1, ℍ))
+                @test only(mean(M, [SMatrix{1, 1}(a), SMatrix{1, 1}(b)], pweights([0.5, 0.5]), e)) ≈ c
+                @test only(mean(M, [fill(a, 1, 1), fill(b, 1, 1)], pweights([0.5, 0.5]), e)) ≈ c
+            end
+            @test mean(UnitaryMatrices(1, ℍ), [a, b], pweights([0.5, 0.5]), e) ≈ c
+            p = normalize([a, 2 * b])
+            q = mean(Grassmann(2, 1, ℍ), [reshape(p, 2, 1), reshape(p * a, 2, 1)], pweights([0.3, 0.7]), e)
+            @test q * q' ≈ p * p'
+            x = [reshape([a 0; 0 b], 2, 2) for _ in 1:2]
+            @test_throws ArgumentError mean(Grassmann(2, 2, ℍ), x, pweights([0.5, 0.5]), e)
+        end
+
+        @testset "Unsupported quotients" begin
+            for M in (EssentialManifold(), KendallsShapeSpace(3, 4))
+                x = [rand(rng, M) for _ in w]
+                @test_throws ArgumentError mean(M, x, w, e)
+            end
+            r = SMatrix{3, 3}(1.0I)
+            @test_throws ArgumentError mean(EssentialManifold(), [[r, r], [r, r]], pweights([0.5, 0.5]), e)
+        end
+    end
+
+    @testset "Types of results for static points" begin
+        points = [normalize(SVector(1.0, 0.1i, 0.2)) for i in 1:3]
+        far_points = [SVector(1.0, 0.0, 0.0), SVector(0.0, 1.0, 0.0), SVector(-0.8, 0.0, 0.6)]
+        w = pweights([0.3, 0.3, 0.4])
+        N = PowerManifold(Sphere(2), NestedPowerRepresentation(), 2)
+        P = ProductManifold(Sphere(2), Euclidean(3))
+        function test_equal(M, a, b)
+            @test isapprox(M, a, b; atol = 1.0e-7)
+            return nothing
+        end
+        for (M, f) in (
+                    Sphere(2) => identity, N => (p -> [p, -p]), P => (p -> ArrayPartition(p, 2 * p)),
+                ), y in (points, far_points)
+            x = map(f, y)
+            T = eltype(x)
+            for m in (
+                    GradientDescentEstimation(), GeodesicInterpolation(),
+                    GeodesicInterpolationWithinRadius(0.5), CyclicProximalPointEstimation(),
+                )
+                kw = m isa CyclicProximalPointEstimation ? (; stop_iter = 10) : (;)
+                q = mean(M, x, w, m; kw...)
+                @test q isa T
+                @test mean(M, x, m; kw...) isa T
+                r, v = mean_and_var(M, x, w, m; kw...)
+                @test r isa T
+                test_equal(M, q, r)
+                # the same as for mutable points
+                M isa ProductManifold && continue
+                xm = M === N ? map(p -> map(Vector, p), x) : map(Vector, x)
+                rm, vm = mean_and_var(M, xm, w, m; kw...)
+                test_equal(M, q, rm)
+                @test v ≈ vm
+            end
+            @test mean_and_var(M, x)[1] isa T
+            @test mean_and_std(M, x, w)[1] isa T
+            @test median(M, x, WeiszfeldEstimation()) isa T
+            @test median(M, x, w, CyclicProximalPointEstimation(); stop_iter = 10) isa T
+        end
+        @inferred mean(Sphere(2), points, w, GeodesicInterpolation())
+        # results for views are not converted
+        A = reduce(hcat, points)
+        @test mean(Sphere(2), eachcol(Matrix(A))) isa Vector{Float64}
+    end
+
+    @testset "Nested power manifolds agree with arrays and don't modify data" begin
+        w = pweights([0.3, 0.3, 0.4])
+        N = PowerManifold(Sphere(2), NestedPowerRepresentation(), 2)
+        A = PowerManifold(Sphere(2), 2)
+        cpp = CyclicProximalPointEstimation()
+        for points in (
+                    [normalize([1.0, 0.1i, 0.2]) for i in 1:3],
+                    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.8, 0.0, 0.6]],
+                ), (f, m) in (
+                    (mean, GradientDescentEstimation()), (mean, cpp),
+                    (mean, GeodesicInterpolationWithinRadius(0.5)),
+                    (median, cpp), (median, WeiszfeldEstimation()),
+                )
+            x = [[copy(p), -p] for p in points]
+            x_copy = deepcopy(x)
+            kw = m isa CyclicProximalPointEstimation ? (; stop_iter = 10) : (;)
+            q = f(N, x, w, m; kw...)
+            @test x == x_copy
+            @test reduce(hcat, q) ≈ f(A, map(p -> reduce(hcat, p), x), w, m; kw...)
+        end
     end
 
     @testset "Extrinsic median" begin

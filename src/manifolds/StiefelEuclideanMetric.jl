@@ -143,6 +143,11 @@ function project!(::Stiefel, q, p)
     mul!(q, s.U, s.Vt)
     return q
 end
+# There is no SVD of quaternionic matrices, but a single column does not need it.
+function project!(::Stiefel{ℍ, TypeParameter{Tuple{n, 1}}}, q, p) where {n}
+    q .= p ./ norm(p)
+    return q
+end
 
 @doc raw"""
     project(M::Stiefel, p, X)

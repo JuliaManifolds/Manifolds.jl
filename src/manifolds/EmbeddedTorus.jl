@@ -98,6 +98,12 @@ Return the area of the [`EmbeddedTorus`](@ref) `M`, i.e. ``4π^2Rr``.
 """
 manifold_volume(M::EmbeddedTorus) = (2 * M.R * π) * (2 * M.r * π)
 
+function Statistics.mean(
+        M::EmbeddedTorus, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
 representation_size(::EmbeddedTorus) = (3,)
 
 @doc raw"""

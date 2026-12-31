@@ -479,6 +479,12 @@ Compute the Riemannian [`mean`](@ref mean(M::AbstractManifold, args...)) of `x` 
 """
 mean(::AbstractSphere, ::Any...)
 
+function Statistics.mean(
+        ::AbstractSphere, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> p / norm(p), x, w)
+end
+
 function default_approximation_method(::AbstractSphere, ::typeof(mean))
     return GeodesicInterpolationWithinRadius(π / 2)
 end

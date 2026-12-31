@@ -455,6 +455,12 @@ function manifold_dimension(M::Stiefel{ℍ})
     return 4 * n * k - k * (2k - 1)
 end
 
+function Statistics.mean(
+        M::Stiefel, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: SArray}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
 @doc raw"""
     rand(::Stiefel; vector_at=nothing, σ::Real=1.0)
 

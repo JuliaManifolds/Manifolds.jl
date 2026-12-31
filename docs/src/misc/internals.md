@@ -5,6 +5,8 @@ This page documents the internal types and methods of `Manifolds.jl`'s that migh
 ## Functions
 
 ```@docs
+Manifolds._leading_eigenvectors
+Manifolds._sylvc
 Manifolds.eigen_safe
 Manifolds.estimated_sectional_curvature
 Manifolds.estimated_sectional_curvature_matrix

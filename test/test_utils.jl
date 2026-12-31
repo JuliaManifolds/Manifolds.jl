@@ -127,6 +127,26 @@ using Manifolds, Test, Random, StaticArrays, Quaternions, LinearAlgebra
         @test Manifolds.max_eps(xi, z32) == eps(Float32)
         @test Manifolds.max_eps(xi, x64, x32, z32) == eps(Float32)
     end
+    @testset "_sylvc" begin
+        A, B, C = [2.0 0.5; 0.5 1.0], [3.0 0.1; 0.1 2.0], [1.0 2.0; 3.0 4.0]
+        X = Manifolds._sylvc(A, B, C)
+        @test A * X + X * B ≈ C
+        As, Bs, Cs = SMatrix{2, 2}(A), SMatrix{2, 2}(B), MMatrix{2, 2}(C)
+        @test Manifolds._sylvc(As, Bs, Cs) ≈ X
+        @test Manifolds._sylvc(As, Bs, C) ≈ X
+        @test Manifolds._sylvc(A, B, Cs) ≈ X
+    end
+    @testset "_leading_eigenvectors" begin
+        # LAPACK and a fallback for other number types
+        for T in (Float64, ComplexF64, Float16)
+            A = [4 1 0; 1 3 1; 0 1 1]
+            q, λ = Manifolds._leading_eigenvectors(T.(A), 2)
+            @test size(q) == (3, 2)
+            @test λ[1] > λ[2] > 1
+            @test A * q ≈ q * Diagonal(λ) rtol = 1.0e-2
+            @test q' * q ≈ I rtol = 1.0e-2
+        end
+    end
     @testset "Manifolds.Test selfconsistentcy" begin
         v = 1.0
         e = Manifolds.Test.Expect(v)

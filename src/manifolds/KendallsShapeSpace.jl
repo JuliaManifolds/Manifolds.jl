@@ -131,7 +131,7 @@ function horizontal_component!(::KendallsShapeSpace, Y, p, X)
         return Y
     end
     C = X * transpose(p) - p * transpose(X)
-    A = sylvc(B, B, C)
+    A = _sylvc(B, B, C)
     Y .= X .- A * p
     return Y
 end
@@ -203,6 +203,36 @@ function manifold_dimension(M::KendallsShapeSpace)
     else
         return n * (k - 1) - 1 - div(n * (n - 1), 2)
     end
+end
+
+@doc raw"""
+    mean(
+        M::KendallsShapeSpace,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of shapes `x` of landmarks in one or two dimensions. Shapes of
+landmarks on a line form a sphere. Planar shapes are treated as points of a complex projective
+space, see [`mean`](@ref mean(::AbstractProjectiveSpace, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})).
+The result does not depend on the choice of representatives of points.
+
+Landmarks in more than two dimensions are not supported and an `ArgumentError` is thrown for them.
+"""
+mean(::KendallsShapeSpace, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+function Statistics.mean!(
+        M::KendallsShapeSpace, y, x::AbstractVector{<:AbstractMatrix}, w::AbstractWeights,
+        ::ExtrinsicMean;
+        kwargs...,
+    )
+    n = get_parameter(M.size)[1]
+    n == 1 && return project!(M, y, _arithmetic_mean(x, w))
+    n == 2 || return _no_extrinsic_mean(M)
+    z, _ = _leading_eigenvectors(_sum_projectors(map(p -> complex.(p[1, :], p[2, :]), x), w), 1)
+    @views y[1, :] .= real.(z[:, 1])
+    @views y[2, :] .= imag.(z[:, 1])
+    return y
 end
 
 function norm(M::KendallsShapeSpace, p, X)

@@ -163,6 +163,36 @@ function _isapprox(M::Flag, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
 end
 
 @doc raw"""
+    mean(
+        M::Flag,
+        x::AbstractVector,
+        w::AbstractWeights,
+        ::ExtrinsicEstimation{EfficientEstimator},
+    )
+
+Compute the extrinsic mean of `x`, where a flag is embedded as the sum of orthogonal projectors on
+its subspaces. The result is given by the leading eigenvectors of the weighted mean of these
+matrices. It does not depend on the choice of representatives of points.
+
+Points have to be represented by matrices, that is as elements of the [`Stiefel`](@ref) manifold.
+"""
+mean(::Flag, ::AbstractVector, ::AbstractWeights, ::ExtrinsicEstimation{EfficientEstimator})
+# A flag is embedded as a symmetric matrix whose eigenspaces are the orthogonal complements of
+# consecutive subspaces, with eigenvalues d, d-1, …, 0. The closest matrix with these
+# eigenvalues has the same eigenvectors.
+function Statistics.mean!(
+        M::Flag{<:Any, dp1}, y::AbstractMatrix, x::AbstractVector{<:AbstractMatrix},
+        w::AbstractWeights, ::ExtrinsicMean;
+        kwargs...,
+    ) where {dp1}
+    k = size(first(x), 2)
+    dims = M.subspace_dimensions
+    D = Diagonal([count(i -> j <= dims[i], 1:(dp1 - 1)) for j in 1:k])
+    q, _ = _leading_eigenvectors(_sum_projectors(x, w, D), k)
+    return copyto!(y, q)
+end
+
+@doc raw"""
     manifold_dimension(M::Flag)
 
 Return dimension of flag manifold ``\operatorname{Flag}(n_1, n_2, ..., n_d; N)``.

@@ -108,6 +108,13 @@ function manifold_dimension(M::KendallsPreShapeSpace)
     return n * (k - 1) - 1
 end
 
+# The embedding is a sphere, which does not have an `EfficientEstimator`.
+function Statistics.mean!(
+        M::KendallsPreShapeSpace, y, x::AbstractVector, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    )
+    return project!(M, y, _arithmetic_mean(x, w))
+end
+
 @doc raw"""
     helmert_submatrix(::Type{T}, k::Int)
 

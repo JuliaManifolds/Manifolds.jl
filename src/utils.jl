@@ -66,6 +66,53 @@ converted to a `Matrix` before the decomposition.
 end
 
 """
+    _sylvc(A, B, C)
+
+Solve the Sylvester equation ``AX + XB = C`` using `sylvc` from MatrixEquations.jl. That
+function does not support static arrays, so they are converted to `Matrix` first.
+"""
+_sylvc(A, B, C) = sylvc(_to_dense(A), _to_dense(B), _to_dense(C))
+
+_to_dense(A) = A
+_to_dense(A::StaticMatrix) = Matrix(A)
+
+"""
+    _leading_eigenvectors(A::AbstractMatrix, k::Int)
+
+Return the matrix of eigenvectors for the `k` largest eigenvalues of a Hermitian matrix `A`, in
+decreasing order, and the vector of these eigenvalues. For quaternionic matrices only `k == 1`
+is supported.
+"""
+function _leading_eigenvectors(A::AbstractMatrix{<:LinearAlgebra.BlasFloat}, k::Int)
+    n = size(A, 1)
+    # eigenvalues are sorted in increasing order
+    F = eigen(Hermitian(Matrix(A)), (n - k + 1):n)
+    return reverse(F.vectors; dims = 2), reverse(F.values)
+end
+# Selection of eigenvalues is available only in LAPACK, and not for example in GenericLinearAlgebra.jl.
+function _leading_eigenvectors(A::AbstractMatrix{<:Union{Real, Complex}}, k::Int)
+    n = size(A, 1)
+    F = eigen(Hermitian(Matrix(A)))
+    return F.vectors[:, n:-1:(n - k + 1)], F.values[n:-1:(n - k + 1)]
+end
+# With q = z₁ + z₂j, a quaternionic matrix is represented by the complex matrix [z₁ z₂; -z̄₂ z̄₁]
+# and a quaternionic vector by the first column of such a matrix.
+function _leading_eigenvectors(A::AbstractMatrix{<:Quaternions.Quaternion}, k::Int)
+    k == 1 || throw(
+        ArgumentError("Only one eigenvector of a quaternionic matrix can be computed, but k = $k."),
+    )
+    n = size(A, 1)
+    z₁ = map(a -> complex(a.s, a.v1), Matrix(A))
+    z₂ = map(a -> complex(a.v2, a.v3), Matrix(A))
+    vectors, values = _leading_eigenvectors([z₁ z₂; -conj.(z₂) conj.(z₁)], 1)
+    q = map(vectors[1:n, :], vectors[(n + 1):end, :]) do a, b
+        # a - b̄j
+        return Quaternions.Quaternion(real(a), imag(a), -real(b), imag(b))
+    end
+    return q, values
+end
+
+"""
     log_safe(x)
 
 Compute the matrix logarithm of `x`. If `x` is a `StaticMatrix`, it is

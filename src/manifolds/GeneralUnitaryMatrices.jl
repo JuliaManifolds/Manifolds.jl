@@ -1130,6 +1130,12 @@ Compute the Riemannian [`mean`](@ref mean(M::AbstractManifold, args...)) of `x` 
 """
 mean(::GeneralUnitaryMatrices{ℝ}, ::Any)
 
+function Statistics.mean(
+        M::GeneralUnitaryMatrices, x::AbstractVector{P}, w::AbstractWeights, ::ExtrinsicMean; kwargs...,
+    ) where {P <: Union{Number, SArray}}
+    return _projected_mean(p -> project(M, p), x, w)
+end
+
 @doc raw"""
      project(G::UnitaryMatrices, p)
      project(G::OrthogonalMatrices, p)
