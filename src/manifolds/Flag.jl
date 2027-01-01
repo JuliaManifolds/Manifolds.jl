@@ -151,15 +151,29 @@ end
     isapprox(M::Flag, p, q; kwargs...)
 
 Test whether two points `p`, `q` on the [`Flag`](@ref) manifold `M` are (approximately) the same.
-Since a point has more than one Stiefel representation, the test is performed on the polar inverse
-retraction, that is whether ``\lVert \operatorname{retr}^{-1}_p q \rVert_p \approx 0`` with the classical `isapprox`.
+Since a point has more than one Stiefel representation, the test is performed on orthogonal
+projectors ``P_i`` and ``Q_i`` on the orthogonal complements of ``𝕍_{i-1}`` in ``𝕍_i`` for both
+flags, where ``𝕍_0 = \{0\}`` and ``𝕍_{d+1} = ℝ^N``, that is whether
+````math
+\frac{1}{2} \sqrt{\sum_{i=1}^{d+1} \lVert P_i - Q_i \rVert_{\mathrm{F}}^2} \approx 0
+````
+with the classical `isapprox`. For points close to each other this is approximately their distance.
 The `kwargs...` are passed on to this; `atol` defaults to `sqrt(max_eps(p, q))`.
 """
 isapprox(::Flag, ::Any, ::Any)
 
-function _isapprox(M::Flag, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
-    X = inverse_retract(M, p, q, PolarInverseRetraction())
-    return isapprox(norm(M, p, X), 0; atol = atol, kwargs...)
+function _isapprox(
+        M::Flag{<:Any, dp1}, p, q; atol = sqrt(max_eps(p, q)), kwargs...
+    ) where {dp1}
+    # ‖P - Q‖² = 2‖q - P q‖² avoids N×N matrices and cancellation. The first term is the one
+    # for the complement of the largest subspace.
+    d2 = norm(q - p * (p' * q))^2
+    for i in 1:(dp1 - 1)
+        p_i = _extract_flag_stiefel(M, p, i)
+        q_i = _extract_flag_stiefel(M, q, i)
+        d2 += norm(q_i - p_i * (p_i' * q_i))^2
+    end
+    return isapprox(sqrt(d2 / 2), 0; atol = atol, kwargs...)
 end
 
 @doc raw"""

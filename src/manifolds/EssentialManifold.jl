@@ -124,16 +124,29 @@ get_iterator(::EssentialManifold) = Base.OneTo(2)
 Test whether two points `p`, `q` on the [`EssentialManifold`](@ref) `M` are (approximately) the same.
 Since this is a quotient manifold, the test is performed by checking their distance, that is
 ``d_{\mathcal M}(p,q) \approx 0`` with the classical `isapprox`. The `kwargs...` are passed on
-to this; `atol` defaults to 18 times the machine epsilon of the entries of `q`.
+to this; `atol` defaults to the square root of the machine epsilon of the entries of `p` and `q`.
 """
 isapprox(::EssentialManifold, ::Any, ::Any)
 
-function _isapprox(
-        M::EssentialManifold, p, q::T;
-        atol::Real = 2 * prod(representation_size(M.manifold)) * eps(real(float(number_eltype(number_eltype(T))))),
-        kwargs...,
-    ) where {T}
-    return isapprox(distance(M, p, q), 0.0; atol = atol, kwargs...)
+function _isapprox(M::EssentialManifold, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
+    return isapprox(distance(M, p, q), 0; atol = atol, kwargs...)
+end
+
+@doc raw"""
+    inverse_retract(M::EssentialManifold, p, q, ::LogarithmicInverseRetraction)
+
+Compute the [logarithmic map](@ref log(::EssentialManifold, ::Any, ::Any)).
+On `EssentialManifold` by default inverse retractions use the power manifold structure,
+which is not correct for `LogarithmicInverseRetraction`.
+"""
+inverse_retract(::EssentialManifold, ::Any, ::Any, ::LogarithmicInverseRetraction)
+
+# Without these methods the componentwise ones for power manifolds are used, which ignore the quotient.
+function inverse_retract(M::EssentialManifold, p, q, ::LogarithmicInverseRetraction)
+    return log(M, p, q)
+end
+function inverse_retract!(M::EssentialManifold, X, p, q, ::LogarithmicInverseRetraction)
+    return log!(M, X, p, q)
 end
 
 """
@@ -177,41 +190,31 @@ details see [TronDaniilidis:2017](@cite).
 log(M::EssentialManifold, ::Any, ::Any)
 
 function log!(M::EssentialManifold, X, p, q)
-    # compute the closest representative of q
-    t = 0
-    f_min = Inf
-    q2 = copy(M, q)
-
+    # static arrays avoid allocations in the search for the closest representative of q
+    ps = (SMatrix{3, 3}(p[1]), SMatrix{3, 3}(p[2]))
+    qs = (SMatrix{3, 3}(q[1]), SMatrix{3, 3}(q[2]))
+    q_min = qs
+    t, f_min = dist_min_angle_pair(ps, qs)
     if !M.is_signed
-        q2min = copy(M, q)
-        for k in 1:4
-            #flip sign in q to get another member of its equivalence class
-            q2 = copy(M, q)
-            if k == 2
-                q2[1][2:3, :] = -q[1][2:3, :]
-                q2[2][[1 3], :] = -q[2][[1 3], :]
-            elseif k == 3
-                q2[2][1:2, :] = -q[2][1:2, :]
-            elseif k == 4
-                q2[1][2:3, :] = -q[1][2:3, :]
-                q2[2][2:3, :] = -q[2][2:3, :]
-            end
-            t_temp, f_temp = dist_min_angle_pair(p, q2)
+        # other elements of the group H_π give other members of the equivalence class of q
+        Rx, Ry, Rz = Diagonal(SA[1, -1, -1]), Diagonal(SA[-1, 1, -1]), Diagonal(SA[-1, -1, 1])
+        for (h1, h2) in ((Rx, Ry), (I, Rz), (Rx, Rx))
+            q_temp = (h1 * qs[1], h2 * qs[2])
+            t_temp, f_temp = dist_min_angle_pair(ps, q_temp)
             if f_temp < f_min
-                q2min = copy(M, q2)
+                q_min = q_temp
                 f_min = f_temp
                 t = t_temp
             end
         end
-        q2 = q2min
-    else
-        t, _ = dist_min_angle_pair(p, q2)
     end
-    Rz = [cos(t) -sin(t) 0; sin(t) cos(t) 0; 0 0 1]
-    representative_q = [Rz * q2[1], Rz * q2[2]]
+    s, c = sincos(t)
+    Rzt = SA[c -s 0; s c 0; 0 0 1]
 
-    # use the logarithmic map in SO(3)^2 and the corresponding geodesic between p and representative_q to compute the solution
-    log!.(Ref(M.manifold), X, p, representative_q)
+    # use the logarithmic map in SO(3)^2 and the corresponding geodesic between p and the representative of q to compute the solution
+    for i in get_iterator(M)
+        log!(M.manifold, X[i], p[i], Rzt * q_min[i])
+    end
     return X
 end
 
@@ -238,17 +241,20 @@ function dist_min_angle_pair(p, q)
 
     #check if cost is constant
     tol_m_zero = 5 * eps(eltype(q211)) # i.e. promoted from p and q
-    tol_break = sqrt(eps(eltype(q211)))
+    tol_break = sqrt(sqrt(eps(eltype(q211))))
+    t_difference = mod(t_break2 - t_break1 + pi, 2 * pi) - pi
     if (abs(m1) < tol_m_zero) && (abs(m2) < tol_m_zero)
         t_min = 0
         f_min = pi^2
     else
-        if abs(mod(t_break1 - t_break2 + pi, 2 * pi) - pi) < tol_break
-            t_min = t_break1 + pi
-            # the cost at t_min, as at the end of the Newton search
-            θ1 = acos(clamp((m1 * sin(t_min + Φ1) + c1 - 1) / 2, -1, 1))
-            θ2 = acos(clamp((m2 * sin(t_min + Φ2) + c2 - 1) / 2, -1, 1))
-            f_min = (θ1^2 + θ2^2) / 2
+        if abs(t_difference) < tol_break
+            # Both angles are close to π in the short interval between the discontinuity points,
+            # so the minimum is in the other one. Derivatives at its ends are inaccurate.
+            t_middle = t_break1 + t_difference / 2
+            t_min, f_min = dist_min_angle_pair_df_newton(
+                m1, Φ1, c1, m2, Φ2, c2, t_middle + pi,
+                t_middle + abs(t_difference) / 2, t_middle + 2 * pi - abs(t_difference) / 2,
+            )
         else
             t_search1 = t_break1
             t_search2 = t_break2
@@ -257,8 +263,8 @@ function dist_min_angle_pair(p, q)
             end
 
             #compute derivatives of each term at discontinuity points
-            df1_break1 = dist_min_angle_pair_compute_df_break(t_break1, q211)
-            df2_break2 = dist_min_angle_pair_compute_df_break(t_break2, q212)
+            df1_break1 = dist_min_angle_pair_compute_df_break(q211)
+            df2_break2 = dist_min_angle_pair_compute_df_break(q212)
 
             #compute derivative of each term at other's discontinuity
             # sin(θ) vanishes only at θ = 0, where the limit of the derivative is 0
@@ -324,7 +330,7 @@ function dist_min_angle_pair_discontinuity_distance(q)
     c2 = q[1, 2] - q[2, 1]
     c3 = q[3, 3]
 
-    m = norm([c1 c2])
+    m = hypot(c1, c2)
     Φ = atan(c1, c2)
 
     t_break = -0.5 * pi - Φ
@@ -332,18 +338,17 @@ function dist_min_angle_pair_discontinuity_distance(q)
 end
 
 @doc raw"""
-    dist_min_angle_pair_compute_df_break(t_break, q)
+    dist_min_angle_pair_compute_df_break(q)
 
-This function computes the derivatives of each term ``f_i, i=1,2,`` at discontinuity point `t_break`. For more details see [TronDaniilidis:2017](@cite).
+This function computes the absolute value of the derivatives of each term ``f_i, i=1,2,`` at its discontinuity point
+``t_{\text{di}}``. There ``R = R_z(t_{\text{di}})q`` is a half turn around a unit vector ``n``, so
+``R = 2nn^{\mathrm{T}} - I`` and the derivative is ``π|n_3| = π\sqrt{(1 + q_{33})/2}``.
+For more details see [TronDaniilidis:2017](@cite).
 """
-function dist_min_angle_pair_compute_df_break(t_break, q)
-    c = cos(t_break)
-    s = sin(t_break)
-
-    q1_r_break_q1 = [c -s 0; s c 0; 0 0 1] * q
-    F = svd(q1_r_break_q1 + I(3))
-    df_break = pi * abs(F.U[3, 1])
-    return df_break
+function dist_min_angle_pair_compute_df_break(q)
+    # 1 + q[3, 3], computed without cancellation when it is close to 0
+    a = q[3, 3] < 0 ? (q[1, 3]^2 + q[2, 3]^2) / (1 - q[3, 3]) : 1 + q[3, 3]
+    return pi * sqrt(a / 2)
 end
 
 @doc raw"""

@@ -151,6 +151,84 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Test
             q = retract(M2, p, X, PolarRetraction())
             @test isapprox(M2, p, inverse_retract(M2, p, q, PolarInverseRetraction()), X; atol = 1.0e-10)
         end
+
+        @testset "the inverse polar retraction does not depend on the representation for $T" for T in
+            [Float32, Float64]
+            rng = MersenneTwister(1)
+            random_orthogonal(k) = Matrix(qr(randn(rng, T, k, k)).Q)
+            tol = sqrt(eps(T))
+            Ms = [
+                Flag(3, 1, 2), Flag(6, 1, 2, 3), Flag(5, 1, 3), Flag(8, 2, 5, 6), Flag(6, 3),
+                Flag(5, 1, 3; parameter = :field),
+            ]
+            for M in Ms, t in [0, 0.1, 1, 3]
+                dims = [0; M.subspace_dimensions.x[1:(end - 1)]...]
+                @test all(1:20) do _
+                    p = Matrix(qr(randn(rng, T, representation_size(M)...)).Q)
+                    X = project(M, p, randn(rng, T, size(p)))
+                    X .*= T(t) / norm(M, p, X)
+                    R = cat(random_orthogonal.(diff(dims))...; dims = (1, 2))
+                    Y = inverse_retract(M, p, retract(M, p, X) * R)
+                    eltype(Y) === T && is_vector(M, p, Y) && isapprox(Y, X; atol = tol, rtol = tol)
+                end
+            end
+        end
+
+        @testset "the inverse polar retraction for distant points" begin
+            # the result is either correct or an error is thrown
+            rng = MersenneTwister(1)
+            M2 = Flag(8, 2, 5, 6)
+            thrown = 0
+            @test all(1:100) do _
+                p, q = rand(rng, M2), rand(rng, M2)
+                try
+                    X = inverse_retract(M2, p, q)
+                    return is_vector(M2, p, X) && isapprox(M2, retract(M2, p, X), q; atol = 1.0e-6)
+                catch e
+                    thrown += 1
+                    return e isa OutOfInjectivityRadiusError
+                end
+            end
+            @test 0 < thrown < 100
+            # the two lines are swapped, so they are orthogonal to the original ones
+            @test_throws OutOfInjectivityRadiusError inverse_retract(M, p1, p1[:, [2, 1]])
+            # the result for one subspace is the same as on the Grassmann manifold
+            p, q = rand(rng, Flag(6, 3)), rand(rng, Flag(6, 3))
+            @test inverse_retract(Flag(6, 3), p, q) ≈
+                inverse_retract(Grassmann(6, 3), p, q, PolarInverseRetraction())
+        end
+    end
+
+    @testset "approximate equality does not depend on the representation for $T" for T in [Float32, Float64]
+        rng = MersenneTwister(1)
+        tol = sqrt(eps(T))
+        random_orthogonal(k) = Matrix(qr(randn(rng, T, k, k)).Q)
+        for M in [Flag(5, 1, 3), Flag(6, 2, 3, 5), Flag(4, 2), Flag(5, 1, 3; parameter = :field)]
+            ks = diff([0; M.subspace_dimensions.x...])
+            k = sum(ks[1:(end - 1)])
+            @test all(1:100) do _
+                po = Matrix(qr(randn(rng, T, sum(ks), sum(ks))).Q)
+                p = po[:, 1:k]
+                # the same flag, with other bases of consecutive subspaces
+                R = cat(random_orthogonal.(ks)...; dims = (1, 2))
+                Rk = R[1:k, 1:k]
+                X = project(M, p, randn(rng, T, size(p)))
+                X ./= norm(M, p, X)
+                isapprox(M, p, p * Rk) &&
+                    isapprox(M, OrthogonalPoint(po), OrthogonalPoint(po * R)) &&
+                    isapprox(M, p, retract(M, p, tol / 2 * X) * Rk) &&
+                    !isapprox(M, p, retract(M, p, 2 * tol * X) * Rk) &&
+                    isapprox(M, p, retract(M, p, 2 * tol * X) * Rk; atol = 4 * tol) &&
+                    !isapprox(M, p, retract(M, p, tol / 2 * X) * Rk; atol = tol / 4)
+            end
+        end
+        # the same largest subspace and a different smaller one
+        p = T[1 0 0; 0 1 0; 0 0 1; 0 0 0; 0 0 0]
+        @test !isapprox(Flag(5, 1, 3), p, p[:, [2, 1, 3]])
+        @test isapprox(Flag(5, 1, 3), p, p[:, [1, 3, 2]])
+        # the same smaller subspace and a different largest one
+        @test !isapprox(Flag(5, 1, 3), p, T[1 0 0; 0 1 0; 0 0 0; 0 0 1; 0 0 0])
+        @test !isapprox(Flag(5, 1, 3), p, T[0 0 1; 0 1 0; 0 0 0; 1 0 0; 0 0 0])
     end
 
     @testset "conversion between Stiefel and orthogonal coordinates" begin

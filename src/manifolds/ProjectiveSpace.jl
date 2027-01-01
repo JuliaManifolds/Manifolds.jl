@@ -338,10 +338,13 @@ Check that points `p` and `q` on the [`AbstractProjectiveSpace`](@ref) `M```=�
 members of the same equivalence class, i.e. that ``p = q λ`` for some element ``λ ∈ 𝔽`` with
 unit absolute value, that is, ``|λ| = 1``.
 This is equivalent to the Riemannian
-[`distance`](@ref distance(::AbstractProjectiveSpace, p, q)) being 0.
+[`distance`](@ref distance(::AbstractProjectiveSpace, p, q)) being 0, so the test is performed by
+checking that ``d_{\mathcal M}(p,q) \approx 0`` with the classical `isapprox`, which
+also receives the `kwargs...` for the tolerance. `atol` defaults to the square root of the
+machine epsilon of the entries of `p` and `q`.
 """
-function _isapprox(::AbstractProjectiveSpace, p, q; kwargs...)
-    return isapprox(abs(dot(p, q)), 1; kwargs...)
+function _isapprox(M::AbstractProjectiveSpace, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
+    return isapprox(distance(M, p, q), 0; atol = atol, kwargs...)
 end
 
 """
