@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * `log` and `distance` on `EssentialManifold` are about ten times faster and allocate much less.
-* `inverse_retract` with `LogarithmicInverseRetraction` on `EssentialManifold`, is now equal to `log`. Previously it was computed separately for both rotations and depended on the choice of representatives of points. The same applied to functions that use it, such as `mean`, `median` and `var`.
+* `inverse_retract` with `LogarithmicInverseRetraction` on `EssentialManifold`, is now equal to `log`.
 
 ## [0.11.42] 2026-12-31
 
