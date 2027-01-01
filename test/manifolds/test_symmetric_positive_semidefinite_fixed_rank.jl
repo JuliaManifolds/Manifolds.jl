@@ -1,4 +1,4 @@
-using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
+using LinearAlgebra, Manifolds, ManifoldsBase, Random, StableRNGs, Statistics, Test
 
 @testset "Symmetric positive semidefinite matrices of fixed rank" begin
     @test_throws DomainError SymmetricPositiveSemidefiniteFixedRank(2, 3)
@@ -145,7 +145,7 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
 
     @testset "approximate equality for $T" for T in [Float32, Float64, ComplexF32, ComplexF64]
         M = SymmetricPositiveSemidefiniteFixedRank(4, 2, T <: Real ? ℝ : ℂ)
-        rng = MersenneTwister(1)
+        rng = StableRNG(1)
         tol = sqrt(eps(real(T)))
         @test all(1:100) do _
             p = randn(rng, T, 4, 2)
@@ -164,7 +164,7 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
 
     @testset "median stops before the maximal number of iterations" begin
         M = SymmetricPositiveSemidefiniteFixedRank(4, 2)
-        rng = MersenneTwister(1)
+        rng = StableRNG(1)
         c = randn(rng, 4, 2)
         x = [(c + 0.05 * randn(rng, 4, 2)) * Matrix(qr(randn(rng, 2, 2)).Q) for _ in 1:5]
         @test median(M, x) == median(M, x; stop_iter = 20000)
