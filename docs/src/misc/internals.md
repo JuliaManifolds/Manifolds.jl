@@ -5,6 +5,7 @@ This page documents the internal types and methods of `Manifolds.jl`'s that migh
 ## Functions
 
 ```@docs
+Manifolds._eps_safe
 Manifolds._leading_eigenvectors
 Manifolds._sylvc
 Manifolds.eigen_safe
@@ -14,6 +15,7 @@ Manifolds.get_parameter_type
 Manifolds.isnormal
 Manifolds.log_safe
 Manifolds.log_safe!
+Manifolds.max_eps
 Manifolds.mul!_safe
 Manifolds.normal_tvector_distribution
 Manifolds.nzsign
