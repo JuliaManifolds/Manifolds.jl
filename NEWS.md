@@ -5,6 +5,13 @@ All notable changes to `Manifolds.jl` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.43] unreleased
+
+### Fixed
+
+* `log` and `distance` on `EssentialManifold` are about ten times faster and allocate much less.
+* `inverse_retract` with `LogarithmicInverseRetraction` on `EssentialManifold`, is now equal to `log`. Previously it was computed separately for both rotations and depended on the choice of representatives of points. The same applied to functions that use it, such as `mean`, `median` and `var`.
+
 ## [0.11.42] 2026-12-31
 
 ### Added

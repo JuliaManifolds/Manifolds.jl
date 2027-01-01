@@ -1,4 +1,4 @@
-using LinearAlgebra, Manifolds, ManifoldsBase, Random, Test
+using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
 
 @testset "The essential manifold" begin
     Id = Matrix(1.0I, 3, 3)
@@ -111,6 +111,35 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Test
         for h in [[Id, Id], [Rx(π), Rx(π)], [Id, Rz(π)], [Rx(π), Ry(π)]]
             @test distance(M, p, [h[1] * q[1], h[2] * q[2]]) ≈ sqrt(10)
         end
+    end
+
+    @testset "inverse retraction and means on the $(name) manifold do not depend on representatives" for (name, is_signed) in
+        [("signed", true), ("unsigned", false)]
+        M = EssentialManifold(is_signed)
+        rng = MersenneTwister(1)
+        rotate(x, t) = [Rz(t) * x[1], Rz(t) * x[2]]
+        c = rand(rng, M)
+        points = [exp(M, c, 0.3 * rand(rng, M; vector_at = c)) for _ in 1:5]
+        others = [rotate(x, t) for (x, t) in zip(points, [0.5, 2.0, 3.0, -2.5, -1.0])]
+        # another element of the group that only the unsigned manifold ignores
+        is_signed || (others[1] = [Rx(π) * others[1][1], Ry(π) * others[1][2]])
+
+        m = LogarithmicInverseRetraction()
+        for (x, y) in zip(points, others)
+            X = log(M, c, x)
+            @test inverse_retract(M, c, y) ≈ X
+            @test inverse_retract(M, c, y, m) ≈ X
+            @test inverse_retract!(M, zero_vector(M, c), c, y) ≈ X
+            @test inverse_retract!(M, zero_vector(M, c), c, y, m) ≈ X
+        end
+
+        y = mean(M, others)
+        @test distance(M, y, mean(M, points)) < 1.0e-6
+        @test norm(M, y, sum(x -> log(M, y, x), others)) < 1.0e-6
+        y = mean(M, others, CyclicProximalPointEstimation(); stop_iter = 1000)
+        @test distance(M, y, mean(M, points)) < 1.0e-3
+        @test distance(M, median(M, points; stop_iter = 1000), median(M, others; stop_iter = 1000)) < 1.0e-6
+        @test var(M, others) ≈ var(M, points)
     end
 
     @testset "coordinates in a cached basis" begin
