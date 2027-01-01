@@ -154,10 +154,7 @@ function exp!(::SymmetricPositiveSemidefiniteFixedRank, q2, q, Y)
 end
 
 @doc raw"""
-    isapprox(
-        M::SymmetricPositiveSemidefiniteFixedRank, p, q;
-        atol=sqrt(prod(representation_size(M)))*eps(real(float(number_eltype(p)))), kwargs...
-    )
+    isapprox(M::SymmetricPositiveSemidefiniteFixedRank, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
 
 test, whether two points `p`, `q` are (approximately) nearly the same.
 Since this is a quotient manifold in the embedding, the test is performed by checking
@@ -166,10 +163,8 @@ the comparison is performed with the classical `isapprox`.
 The `kwargs...` are passed on to this accordingly.
 """
 function _isapprox(
-        M::SymmetricPositiveSemidefiniteFixedRank, p::T, q;
-        atol::Real = sqrt(prod(representation_size(M))) * eps(real(float(number_eltype(T)))),
-        kwargs...,
-    ) where {T}
+        M::SymmetricPositiveSemidefiniteFixedRank, p, q; atol = sqrt(max_eps(p, q)), kwargs...
+    )
     return isapprox(norm(p - q), 0; atol = atol, kwargs...) ||
         isapprox(distance(M, p, q), 0; atol = atol, kwargs...)
 end

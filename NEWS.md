@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `log` and `distance` on `EssentialManifold` are about ten times faster and allocate much less.
 * `inverse_retract` with `LogarithmicInverseRetraction` on `EssentialManifold`, is now equal to `log`.
+* `isapprox` for points on `EssentialManifold` uses the square root of the machine epsilon as the default tolerance, like on other quotient manifolds. Previously it was so small that `median` always performed all 1000000 iterations, also for points very close to each other.
+* `isapprox` for points on `AbstractProjectiveSpace` compares their distance with the tolerance. Previously it compared the cosine of the distance with one, so points at a distance up to `1.7e-4` were considered equal. Because of this `median`, as well as `mean` with `GradientDescentEstimation` and `CyclicProximalPointEstimation`, stopped too early.
+* `log` and `distance` on `EssentialManifold` are correct for points close to each other. Previously, for a small fraction of pairs of points at distances of about `1e-7` (or up to `0.1` for `Float32`), the distance was close to ``π`` or ``2π``, and for `Float32` it could also be `NaN` or throw an error.
+* `isapprox` for points on `SymmetricPositiveSemidefiniteFixedRank` uses the square root of the machine epsilon as the default tolerance, like on other quotient manifolds. Previously it was so small that different representatives of the same point were often not recognized, and `median` always performed all 1000000 iterations.
+* `isapprox` works for `ProjectorPoint`s and `ProjectorTangentVector`s on `Grassmann`. Previously it threw an error, unless `atol` was given.
+* `isapprox` for points on `Flag` does not depend on the choice of representatives. Previously it returned `false` or threw an error for different representatives of the same flag.
+* `inverse_retract` with `PolarInverseRetraction` on `Flag` does not depend on the choice of representatives.
 
 ## [0.11.42] 2026-12-31
 

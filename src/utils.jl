@@ -323,11 +323,29 @@ function isnormal(x; kwargs...)
 end
 isnormal(::LinearAlgebra.RealHermSymComplexHerm; kwargs...) = true
 
-_eps_safe(::Type{T}) where {T <: Integer} = zero(T)
-_eps_safe(::Type{T}) where {T <: Real} = eps(T)
-_eps_safe(::Type{T}) where {T <: Number} = eps(real(T))
+"""
+    _eps_safe(T::Type, F::Type)
 
-max_eps(xs...) = maximum(_eps_safe ∘ eltype, xs)
+Return the machine epsilon of numbers of type `T` in computations performed in the floating point
+type `F`. Numbers of exact types, such as integers, are converted to `F`, so the result is `eps(F)`.
+"""
+_eps_safe(::Type{<:Integer}, ::Type{F}) where {F} = eps(F)
+_eps_safe(::Type{<:Rational}, ::Type{F}) where {F} = eps(F)
+_eps_safe(::Type{T}, ::Type) where {T <: Real} = eps(T)
+_eps_safe(::Type{T}, ::Type{F}) where {T <: Number, F} = _eps_safe(real(T), F)
+
+"""
+    max_eps(xs...)
+
+Return the largest machine epsilon of real floating point numbers that represent `xs`, which
+can be arbitrary points or tangent vectors on any manifold. Integers and rationals are treated
+as the floating point type of the other elements of `xs`, or as `Float64` if there are none.
+"""
+function max_eps(xs...)
+    Ts = map(number_eltype, xs)
+    F = float(promote_type(map(real, Ts)...))
+    return maximum(T -> _eps_safe(T, F), Ts)
+end
 
 """
     sectional_curvature_matrix(M::AbstractManifold, p, B::AbstractBasis)

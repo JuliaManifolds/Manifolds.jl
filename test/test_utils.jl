@@ -121,11 +121,25 @@ using Manifolds, Test, Random, StaticArrays, Quaternions, LinearAlgebra
         @test Manifolds.max_eps(x64, x64) == eps()
         @test Manifolds.max_eps(x64, x32) == eps(Float32)
         @test Manifolds.max_eps(x32, x64) == eps(Float32)
-        @test Manifolds.max_eps(xi, xi) == 0
+        # integers are converted to floating point numbers in computations
+        @test Manifolds.max_eps(xi, xi) == eps()
+        @test Manifolds.max_eps(xi .// 2, xi) == eps()
+        @test Manifolds.max_eps(complex.(xi), xi) == eps()
+        @test Manifolds.max_eps(Quaternion.(xi), xi) == eps()
         @test Manifolds.max_eps(xi, x64) == eps()
         @test Manifolds.max_eps(xi, x32) == eps(Float32)
         @test Manifolds.max_eps(xi, z32) == eps(Float32)
         @test Manifolds.max_eps(xi, x64, x32, z32) == eps(Float32)
+        # an integer does not decrease accuracy of the other number
+        @test Manifolds.max_eps(xi, big.(x64)) == eps(BigFloat)
+        @test Manifolds.max_eps(xi .// 2, big.(x64)) == eps(BigFloat)
+        @test Manifolds.max_eps(xi, x32, big.(x64)) == eps(Float32)
+        @test @inferred(Manifolds.max_eps(xi, x32)) === eps(Float32)
+        @test Manifolds.max_eps(z32, Quaternion.(x64)) == eps(Float32)
+        # nested arrays and wrapped points
+        @test Manifolds.max_eps([x64, x64], [x64, x64]) == eps()
+        @test Manifolds.max_eps([x64, x64], [x32, x32]) == eps(Float32)
+        @test Manifolds.max_eps(ProjectorPoint([1.0f0 0; 0 0]), ProjectorPoint([1.0 0; 0 0])) == eps(Float32)
     end
     @testset "_sylvc" begin
         A, B, C = [2.0 0.5; 0.5 1.0], [3.0 0.1; 0.1 2.0], [1.0 2.0; 3.0 4.0]

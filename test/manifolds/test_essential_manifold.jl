@@ -104,6 +104,13 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
         @test distance(M, p, [Id, Rx(π)]) ≈ sqrt(2) * π
     end
 
+    @testset "derivative of the squared angle at its discontinuity" begin
+        # for a turn by t about the x axis it is equal to π * |cos(t / 2)|
+        for t in [0.0, 1.0, 2.0, 3.0, π - 1.0e-5]
+            @test Manifolds.dist_min_angle_pair_compute_df_break(Rx(t)) ≈ π * cos(t / 2)
+        end
+    end
+
     @testset "the unsigned essential distance is the same for every representative" begin
         M = EssentialManifold(false)
         # turns by 1 about the x axis and by 2 about the y axis, at distance sqrt(2 * (1^2 + 2^2))
@@ -139,7 +146,39 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
         y = mean(M, others, CyclicProximalPointEstimation(); stop_iter = 1000)
         @test distance(M, y, mean(M, points)) < 1.0e-3
         @test distance(M, median(M, points; stop_iter = 1000), median(M, others; stop_iter = 1000)) < 1.0e-6
+        # for close points the default tolerance is reached long before the maximal number of iterations
+        close_points = [exp(M, c, 0.05 * rand(rng, M; vector_at = c)) for _ in 1:5]
+        @test median(M, close_points) == median(M, close_points; stop_iter = 20000)
         @test var(M, others) ≈ var(M, points)
+    end
+
+    @testset "approximate equality on the $(name) manifold for $T" for (name, is_signed) in
+            [("signed", true), ("unsigned", false)], T in [Float32, Float64]
+        M = EssentialManifold(is_signed)
+        rng = MersenneTwister(1)
+        p = [T.(x) for x in rand(rng, M)]
+        X = rand(rng, M; vector_at = p)
+        X = [T.(x) for x in X ./ norm(M, p, X)]
+        tol = sqrt(eps(T))
+        rotated = [T.(Rz(1)) * p[1], T.(Rz(1)) * p[2]]
+        @test isapprox(M, p, rotated)
+        @test isapprox(M, p, exp(M, p, tol / 2 * X))
+        @test isapprox(M, rotated, exp(M, p, tol / 2 * X))
+        @test !isapprox(M, p, exp(M, p, 4 * tol * X))
+        @test isapprox(M, p, exp(M, p, 4 * tol * X); atol = 10 * tol)
+        @test !isapprox(M, p, exp(M, p, tol / 2 * X); atol = tol / 10)
+        # the less accurate type decides
+        T === Float32 && @test isapprox(M, [Float64.(x) for x in p], exp(M, p, tol / 2 * X))
+        # distances between close points that are different representatives
+        for d in [0, tol / 2, 2 * tol, 4 * tol, 8 * tol, 16 * tol, 100 * tol]
+            @test all(1:2000) do _
+                p = rand(rng, M)
+                X = rand(rng, M; vector_at = p)
+                q = exp(M, p, d / norm(M, p, X) * X)
+                R = Rz(rand(rng))
+                abs(distance(M, [T.(x) for x in p], [T.(R * x) for x in q]) - d) < tol
+            end
+        end
     end
 
     @testset "coordinates in a cached basis" begin

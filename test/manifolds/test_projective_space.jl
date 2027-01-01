@@ -309,6 +309,38 @@ using RecursiveArrayTools, StaticArrays, Test
         end
     end
 
+    @testset "approximate equality" begin
+        @testset for fT in (Float32, Float64), T in (fT, Complex{fT}, Quaternion{fT})
+            𝔽 = T <: Real ? ℝ : T <: Complex ? ℂ : ℍ
+            M = ProjectiveSpace(2, 𝔽)
+            λ = T <: Real ? -one(T) : sign(T <: Complex ? T(1, 2) : T(1, -2, 2, 4))
+            p, X = T[1, 0, 0], normalize(T[0, 1, λ])
+            tol = sqrt(eps(fT))
+            at(t) = exp(M, p, T.(t * X)) .* λ
+            @test isapprox(M, p, p .* λ)
+            @test isapprox(M, p, at(tol / 2))
+            # cosines of these distances are equal to one up to `tol`
+            @test !isapprox(M, p, at(4 * tol))
+            @test !isapprox(M, p, at(sqrt(tol) / 2))
+            @test isapprox(M, Int.(real.(p)), p .* λ)
+            @test isapprox(M, p, at(4 * tol); atol = 10 * tol)
+            @test !isapprox(M, p, at(tol / 2); atol = tol / 10)
+        end
+    end
+    @testset "means and medians" begin
+        rng = MersenneTwister(1)
+        for M in (ProjectiveSpace(2), ProjectiveSpace(2, ℂ), ProjectiveSpace(1, ℍ))
+            c = rand(rng, M)
+            x = [exp(M, c, 0.05 * rand(rng, M; vector_at = c)) for _ in 1:5]
+            # the gradient at the mean is zero
+            y = mean(M, x, GradientDescentEstimation())
+            @test norm(M, y, sum(v -> log(M, y, v), x)) < 1.0e-6
+            # the algorithm does not stop too early, and for these close points it stops by itself
+            y = median(M, x)
+            @test distance(M, y, median(M, x; stop_iter = 200)) > 0
+            @test y == median(M, x; stop_iter = 20000)
+        end
+    end
     @testset "Volume" begin
         @test manifold_volume(ProjectiveSpace(0)) ≈ 1
         @test manifold_volume(ProjectiveSpace(1)) ≈ π

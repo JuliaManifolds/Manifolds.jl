@@ -124,26 +124,20 @@ get_iterator(::EssentialManifold) = Base.OneTo(2)
 Test whether two points `p`, `q` on the [`EssentialManifold`](@ref) `M` are (approximately) the same.
 Since this is a quotient manifold, the test is performed by checking their distance, that is
 ``d_{\mathcal M}(p,q) \approx 0`` with the classical `isapprox`. The `kwargs...` are passed on
-to this; `atol` defaults to 18 times the machine epsilon of the entries of `q`.
+to this; `atol` defaults to the square root of the machine epsilon of the entries of `p` and `q`.
 """
 isapprox(::EssentialManifold, ::Any, ::Any)
 
-function _isapprox(
-        M::EssentialManifold, p, q::T;
-        atol::Real = 2 * prod(representation_size(M.manifold)) * eps(real(float(number_eltype(number_eltype(T))))),
-        kwargs...,
-    ) where {T}
-    return isapprox(distance(M, p, q), 0.0; atol = atol, kwargs...)
+function _isapprox(M::EssentialManifold, p, q; atol = sqrt(max_eps(p, q)), kwargs...)
+    return isapprox(distance(M, p, q), 0; atol = atol, kwargs...)
 end
 
 @doc raw"""
     inverse_retract(M::EssentialManifold, p, q, ::LogarithmicInverseRetraction)
 
-Compute the [logarithmic map](@ref log(::EssentialManifold, ::Any, ::Any)), skipping the
-`AbstractPowerManifold` component-wise default.
-
-Other inverse retractions are performed separately on both [`Rotations`](@ref), like on other power
-manifolds, so their results depend on the choice of representatives of points.
+Compute the [logarithmic map](@ref log(::EssentialManifold, ::Any, ::Any)).
+On `EssentialManifold` by default inverse retractions use the power manifold structure,
+which is not correct for `LogarithmicInverseRetraction`.
 """
 inverse_retract(::EssentialManifold, ::Any, ::Any, ::LogarithmicInverseRetraction)
 
@@ -247,17 +241,20 @@ function dist_min_angle_pair(p, q)
 
     #check if cost is constant
     tol_m_zero = 5 * eps(eltype(q211)) # i.e. promoted from p and q
-    tol_break = sqrt(eps(eltype(q211)))
+    tol_break = sqrt(sqrt(eps(eltype(q211))))
+    t_difference = mod(t_break2 - t_break1 + pi, 2 * pi) - pi
     if (abs(m1) < tol_m_zero) && (abs(m2) < tol_m_zero)
         t_min = 0
         f_min = pi^2
     else
-        if abs(mod(t_break1 - t_break2 + pi, 2 * pi) - pi) < tol_break
-            t_min = t_break1 + pi
-            # the cost at t_min, as at the end of the Newton search
-            θ1 = acos(clamp((m1 * sin(t_min + Φ1) + c1 - 1) / 2, -1, 1))
-            θ2 = acos(clamp((m2 * sin(t_min + Φ2) + c2 - 1) / 2, -1, 1))
-            f_min = (θ1^2 + θ2^2) / 2
+        if abs(t_difference) < tol_break
+            # Both angles are close to π in the short interval between the discontinuity points,
+            # so the minimum is in the other one. Derivatives at its ends are inaccurate.
+            t_middle = t_break1 + t_difference / 2
+            t_min, f_min = dist_min_angle_pair_df_newton(
+                m1, Φ1, c1, m2, Φ2, c2, t_middle + pi,
+                t_middle + abs(t_difference) / 2, t_middle + 2 * pi - abs(t_difference) / 2,
+            )
         else
             t_search1 = t_break1
             t_search2 = t_break2

@@ -264,6 +264,10 @@ using FiniteDifferences: central_fdm
         pS = StiefelPoint([1.0 0.0; 0.0 1.0; 0.0 0.0])
         Xs = StiefelTangentVector([0.0 1.0; -1.0 0.0; 0.0 0.0])
         @test representation_size(M, p) == (3, 3)
+        @test isapprox(M, p, ProjectorPoint(p.value .+ 1.0e-12))
+        @test !isapprox(M, p, ProjectorPoint([1.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 1.0]))
+        @test isapprox(M, p, X, ProjectorTangentVector(X.value .+ 1.0e-12))
+        @test !isapprox(M, p, X, ProjectorTangentVector(2 * X.value))
         @test ManifoldsBase.check_size(M, p; atol = 1.0e-8) === nothing
         @test ManifoldsBase.check_size(Grassmann(4, 2), p; atol = 1.0e-8) isa DomainError
 

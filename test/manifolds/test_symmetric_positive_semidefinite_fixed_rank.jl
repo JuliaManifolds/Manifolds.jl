@@ -1,4 +1,4 @@
-using LinearAlgebra, Manifolds, ManifoldsBase, Test
+using LinearAlgebra, Manifolds, ManifoldsBase, Random, Statistics, Test
 
 @testset "Symmetric positive semidefinite matrices of fixed rank" begin
     @test_throws DomainError SymmetricPositiveSemidefiniteFixedRank(2, 3)
@@ -141,6 +141,33 @@ using LinearAlgebra, Manifolds, ManifoldsBase, Test
             @test qe * qe' ≈ qc2 * qc2'
             @test isapprox(M, qe, qc2; atol = 5 * eps(Float64))
         end
+    end
+
+    @testset "approximate equality for $T" for T in [Float32, Float64, ComplexF32, ComplexF64]
+        M = SymmetricPositiveSemidefiniteFixedRank(4, 2, T <: Real ? ℝ : ℂ)
+        rng = MersenneTwister(1)
+        tol = sqrt(eps(real(T)))
+        @test all(1:100) do _
+            p = randn(rng, T, 4, 2)
+            X = project(M, p, randn(rng, T, 4, 2))
+            X ./= norm(M, p, X)
+            Q = Matrix(qr(randn(rng, T, 2, 2)).Q)
+            # `p * Q` represents the same point as `p`
+            isapprox(M, p, p * Q) &&
+                isapprox(M, p, (p + tol / 2 * X) * Q) &&
+                !isapprox(M, p, (p + 2 * tol * X) * Q) &&
+                isapprox(M, p, (p + 2 * tol * X) * Q; atol = 4 * tol) &&
+                !isapprox(M, p, (p + tol / 2 * X) * Q; atol = tol / 4)
+        end
+        @test isapprox(M, [1 0; 0 1; 1 1; 0 0], T[0 1; 1 0; 1 1; 0 0])
+    end
+
+    @testset "median stops before the maximal number of iterations" begin
+        M = SymmetricPositiveSemidefiniteFixedRank(4, 2)
+        rng = MersenneTwister(1)
+        c = randn(rng, 4, 2)
+        x = [(c + 0.05 * randn(rng, 4, 2)) * Matrix(qr(randn(rng, 2, 2)).Q) for _ in 1:5]
+        @test median(M, x) == median(M, x; stop_iter = 20000)
     end
 
     Manifolds.Test.test_manifold(
